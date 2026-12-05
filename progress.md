@@ -20,6 +20,7 @@ La participación pública ya no requiere cuentas ni headers de desarrollo. El A
 - [x] README con puesta en marcha local paso a paso y tres rutas explícitas para poblar PostgreSQL: seed mínimo, bootstrap real desde IGDB o importación de un artefacto JSON revisado.
 - [x] README público bilingüe con la presentación completa en inglés primero y español después.
 - [x] Repositorio Git local inicializado sobre `main`, con archivos locales, dependencias, builds, resultados de pruebas y transferencias de catálogo excluidos; credenciales reales verificadas fuera del índice.
+- [x] Repositorio público publicado en `Yayifications/Playable` bajo licencia MIT, con `main` como rama predeterminada y `Yayifications` como único colaborador con permisos de escritura.
 - [x] Contrato OpenAPI para búsqueda de catálogo, juegos, recomendaciones, propuestas, votos y reportes.
 - [x] Swagger UI disponible en `http://localhost:8080/docs` y contrato YAML embebido en `http://localhost:8080/openapi.yaml`.
 - [x] Regla de enlazar este archivo al terminar trabajo de implementación registrada en `AGENTS.md`.
