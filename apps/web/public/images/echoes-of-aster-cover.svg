@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 960" role="img" aria-labelledby="title desc">
+  <title id="title">Echoes of Aster cover</title>
+  <desc id="desc">An abstract violet world split by a bright green horizon.</desc>
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#17162d"/>
+      <stop offset="0.55" stop-color="#6b3b8f"/>
+      <stop offset="1" stop-color="#ff775e"/>
+    </linearGradient>
+    <radialGradient id="sun">
+      <stop offset="0" stop-color="#f8ffd9"/>
+      <stop offset="0.45" stop-color="#bdff3c"/>
+      <stop offset="1" stop-color="#79ac00"/>
+    </radialGradient>
+    <filter id="glow"><feGaussianBlur stdDeviation="16"/></filter>
+  </defs>
+  <rect width="720" height="960" fill="url(#sky)"/>
+  <circle cx="532" cy="238" r="118" fill="#bdff3c" opacity=".34" filter="url(#glow)"/>
+  <circle cx="532" cy="238" r="78" fill="url(#sun)"/>
+  <path d="M0 610 122 498l74 58 102-166 99 118 76-74 247 188v338H0Z" fill="#101522"/>
+  <path d="M0 676 152 548l88 70 71-90 116 91 68-54 225 133v262H0Z" fill="#080b12"/>
+  <path d="m340 384 28 111-28 160-29-160Z" fill="#bdff3c"/>
+  <path d="M340 384v271l-29-160Z" fill="#f6ffe5" opacity=".8"/>
+  <g fill="none" stroke="#f3ecff" stroke-width="3" opacity=".36">
+    <path d="M78 104h206"/><path d="M78 122h134"/><path d="M446 766h194"/><path d="M506 784h134"/>
+  </g>
+  <text x="62" y="786" fill="#fff" font-family="Arial, Helvetica, sans-serif" font-size="80" font-weight="900" letter-spacing="-4">ECHOES</text>
+  <text x="62" y="858" fill="#fff" font-family="Arial, Helvetica, sans-serif" font-size="80" font-weight="900" letter-spacing="-4">OF ASTER</text>
+  <text x="66" y="904" fill="#bdff3c" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="700" letter-spacing="7">EVERY PATH REMEMBERS</text>
+</svg>
+

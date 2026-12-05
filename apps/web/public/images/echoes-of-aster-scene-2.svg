@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 700" role="img" aria-labelledby="title desc">
+  <title id="title">Echoes of Aster tactical battle</title>
+  <desc id="desc">An abstract tactical battle map lit by green elemental energy.</desc>
+  <defs>
+    <radialGradient id="energy"><stop stop-color="#efffc9"/><stop offset=".35" stop-color="#bdff3c"/><stop offset="1" stop-color="#426500"/></radialGradient>
+    <pattern id="grid" width="80" height="80" patternUnits="userSpaceOnUse"><path d="M80 0H0v80" fill="none" stroke="#41485b" stroke-width="2"/></pattern>
+  </defs>
+  <rect width="1200" height="700" fill="#0d111c"/>
+  <path d="m0 118 600-90 600 90v480l-600 74L0 598Z" fill="#1b2130"/>
+  <path d="m0 118 600-90 600 90v480l-600 74L0 598Z" fill="url(#grid)" opacity=".82"/>
+  <circle cx="600" cy="340" r="128" fill="#75a900" opacity=".25"/>
+  <circle cx="600" cy="340" r="78" fill="url(#energy)"/>
+  <g stroke="#f4f5fb" stroke-width="8" fill="#7557c5">
+    <path d="m298 246 42-58 42 58-42 58Z"/><path d="m350 456 42-58 42 58-42 58Z"/>
+  </g>
+  <g stroke="#ffb19f" stroke-width="8" fill="#d64f3c">
+    <path d="m866 250 42-58 42 58-42 58Z"/><path d="m798 470 42-58 42 58-42 58Z"/>
+  </g>
+  <path d="M395 260 530 322M674 353l160 91" stroke="#bdff3c" stroke-width="12" stroke-linecap="round" stroke-dasharray="18 18"/>
+</svg>
+

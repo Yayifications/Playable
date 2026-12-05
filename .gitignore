@@ -1,0 +1,24 @@
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Node
+node_modules/
+.next/
+coverage/
+playwright-report/
+test-results/
+catalog-transfer/
+
+# Go
+bin/
+*.exe
+*.test
+*.out
+
+# Editors and operating systems
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 700" role="img" aria-labelledby="title desc">
+  <title id="title">Echoes of Aster crystal valley</title>
+  <desc id="desc">An abstract game scene with travelers crossing a violet crystal valley.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#352452"/><stop offset="1" stop-color="#ff8063"/></linearGradient>
+    <linearGradient id="ground"><stop stop-color="#182034"/><stop offset="1" stop-color="#080b11"/></linearGradient>
+  </defs>
+  <rect width="1200" height="700" fill="url(#bg)"/>
+  <circle cx="925" cy="155" r="90" fill="#d1ff67" opacity=".9"/>
+  <path d="M0 418 220 260l160 138 158-230 152 232 167-112 343 176v236H0Z" fill="#28213b" opacity=".78"/>
+  <path d="M0 510 194 382l163 92 180-122 172 141 169-84 322 137v154H0Z" fill="url(#ground)"/>
+  <g fill="#8b68e8" stroke="#d4c8ff" stroke-width="5">
+    <path d="m184 474 42-176 50 176Z"/><path d="m326 514 55-240 62 240Z"/><path d="m864 510 45-202 61 202Z"/>
+  </g>
+  <g fill="#bdff3c">
+    <circle cx="612" cy="478" r="16"/><path d="m600 494-18 82h60l-18-82Z"/>
+    <circle cx="685" cy="502" r="13"/><path d="m674 515-16 66h52l-14-66Z"/>
+  </g>
+</svg>
+

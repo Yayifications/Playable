@@ -1,0 +1,491 @@
+openapi: 3.1.0
+info:
+  title: Playable API
+  version: 0.5.0
+  description: API contract for catalog search, game details, community verdicts, recommendations, and tag proposals.
+servers:
+  - url: http://localhost:8080
+paths:
+  /:
+    get:
+      summary: Check API health from the root URL
+      responses:
+        "200":
+          $ref: "#/components/responses/Healthy"
+  /health:
+    get:
+      summary: Check API health
+      responses:
+        "200":
+          $ref: "#/components/responses/Healthy"
+  /api/v1/games:
+    get:
+      summary: Search the locally published game catalog
+      parameters:
+        - name: q
+          in: query
+          schema:
+            type: string
+          description: Name, alias, description, developer, or publisher. Empty returns an alphabetical catalog sample.
+        - name: developer
+          in: query
+          schema: { type: string, maxLength: 120 }
+        - name: publisher
+          in: query
+          schema: { type: string, maxLength: 120 }
+        - name: releaseFrom
+          in: query
+          schema: { type: string, format: date }
+        - name: releaseTo
+          in: query
+          schema: { type: string, format: date }
+        - name: platform
+          in: query
+          description: Repeat to match any selected platform.
+          schema: { type: array, maxItems: 50, items: { type: string, format: uuid } }
+          explode: true
+        - name: includeTag
+          in: query
+          description: Repeat to require every selected confirmed mechanic.
+          schema: { type: array, maxItems: 50, items: { type: string, format: uuid } }
+          explode: true
+        - name: excludeTag
+          in: query
+          description: Repeat to exclude games containing any selected confirmed mechanic.
+          schema: { type: array, maxItems: 50, items: { type: string, format: uuid } }
+          explode: true
+        - name: verdict
+          in: query
+          schema: { $ref: "#/components/schemas/Recommendation" }
+        - name: offset
+          in: query
+          schema: { type: integer, minimum: 0, maximum: 100000, default: 0 }
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        "200":
+          description: Matching published games
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, offset, hasMore]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/GameSummary"
+                  offset:
+                    type: integer
+                  hasMore:
+                    type: boolean
+        "400":
+          $ref: "#/components/responses/BadRequest"
+  /api/v1/search-filters:
+    get:
+      summary: List platforms and confirmed mechanics available to catalog search
+      responses:
+        "200":
+          description: Search filter options
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SearchFilters"
+  /api/v1/dashboard:
+    get:
+      summary: Get recent, Playable, Unplayable, and current-month community rankings
+      description: Current-month activity counts recommendation selections and actual changes since the start of the UTC calendar month. Numeric counts are used only for ordering; the response exposes the binary verdict.
+      responses:
+        "200":
+          description: Dashboard tables
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Dashboard"
+  /api/v1/games/{gameId}:
+    get:
+      summary: Get a game and the current anonymous identity's saved recommendation
+      parameters:
+        - $ref: "#/components/parameters/GameId"
+      responses:
+        "200":
+          description: Game detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Game"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/games/{gameId}/recommendation:
+    put:
+      summary: Create or replace the current anonymous identity's recommendation
+      security:
+        - anonymousIdentity: []
+      parameters:
+        - $ref: "#/components/parameters/GameId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [recommendation]
+              properties:
+                recommendation:
+                  $ref: "#/components/schemas/Recommendation"
+      responses:
+        "200":
+          description: Saved recommendation
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [recommendation, communityVerdict]
+                properties:
+                  recommendation:
+                    $ref: "#/components/schemas/Recommendation"
+                  communityVerdict:
+                    oneOf:
+                      - $ref: "#/components/schemas/Recommendation"
+                      - type: "null"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /api/v1/games/{gameId}/mechanics/{tagId}/vote:
+    parameters:
+      - $ref: "#/components/parameters/GameId"
+      - $ref: "#/components/parameters/TagId"
+    put:
+      summary: Support, oppose, or clear feedback on a confirmed mechanic
+      description: Saves continuous feedback. If oppositions become greater than approvals, the confirmed mechanic is removed from the game.
+      security:
+        - anonymousIdentity: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [vote]
+              properties:
+                vote:
+                  $ref: "#/components/schemas/TagVote"
+      responses:
+        "200":
+          description: Updated confirmed mechanic
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Mechanic"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /api/v1/games/{gameId}/tag-proposals:
+    post:
+      summary: Propose a mechanic or support an equivalent pending proposal
+      security:
+        - anonymousIdentity: []
+      parameters:
+        - $ref: "#/components/parameters/GameId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  minLength: 2
+                  maxLength: 40
+                  pattern: "^[\\p{L}\\p{N}]+(?:[ -][\\p{L}\\p{N}]+)*$"
+      responses:
+        "201":
+          description: Pending proposal with the current user's support
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TagProposal"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: The tag is already confirmed for the game
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /api/v1/games/{gameId}/tag-proposals/{proposalId}/vote:
+    parameters:
+      - $ref: "#/components/parameters/GameId"
+      - $ref: "#/components/parameters/ProposalId"
+    put:
+      summary: Support, oppose, or clear a vote on a pending mechanic proposal
+      security:
+        - anonymousIdentity: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [vote]
+              properties:
+                vote:
+                  $ref: "#/components/schemas/TagVote"
+      responses:
+        "200":
+          description: Updated pending proposal
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TagProposal"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /api/v1/games/{gameId}/tag-proposals/{proposalId}/reports:
+    parameters:
+      - $ref: "#/components/parameters/GameId"
+      - $ref: "#/components/parameters/ProposalId"
+    post:
+      summary: Report a proposal as a spoiler or inappropriate
+      security:
+        - anonymousIdentity: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+                  enum: [spoiler, inappropriate]
+      responses:
+        "200":
+          description: Report saved
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [hidden]
+                properties:
+                  hidden:
+                    type: boolean
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+components:
+  securitySchemes:
+    anonymousIdentity:
+      type: apiKey
+      in: cookie
+      name: playable_identity
+  parameters:
+    GameId:
+      name: gameId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ProposalId:
+      name: proposalId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    TagId:
+      name: tagId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  schemas:
+    Recommendation:
+      type: string
+      enum: [playable, unplayable]
+    TagVote:
+      type: string
+      enum: [support, oppose, neutral]
+    Game:
+      type: object
+      required:
+        - id
+        - name
+        - description
+        - releaseDate
+        - developer
+        - publisher
+        - coverImagePath
+        - images
+        - platforms
+        - tags
+        - tagProposals
+        - communityVerdict
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: string
+        releaseDate:
+          type: string
+          format: date
+        developer:
+          type: string
+        publisher:
+          type: string
+        coverImagePath:
+          type: string
+        images:
+          type: array
+          items:
+            type: string
+        platforms:
+          type: array
+          items:
+            type: string
+        tags:
+          type: array
+          items:
+            $ref: "#/components/schemas/Mechanic"
+        tagProposals:
+          type: array
+          items:
+            $ref: "#/components/schemas/TagProposal"
+        recommendation:
+          oneOf:
+            - $ref: "#/components/schemas/Recommendation"
+            - type: "null"
+        communityVerdict:
+          oneOf:
+            - $ref: "#/components/schemas/Recommendation"
+            - type: "null"
+    GameSummary:
+      type: object
+      required: [id, name, releaseDate, developer, publisher, coverImagePath, communityVerdict]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        releaseDate:
+          type: string
+          format: date
+        developer:
+          type: string
+        publisher:
+          type: string
+        coverImagePath:
+          type: string
+        communityVerdict:
+          oneOf:
+            - $ref: "#/components/schemas/Recommendation"
+            - type: "null"
+    FilterOption:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+    SearchFilters:
+      type: object
+      required: [platforms, tags]
+      properties:
+        platforms:
+          type: array
+          items: { $ref: "#/components/schemas/FilterOption" }
+        tags:
+          type: array
+          items: { $ref: "#/components/schemas/FilterOption" }
+    DashboardGame:
+      type: object
+      required: [id, name, coverImagePath, communityVerdict]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        coverImagePath: { type: string }
+        communityVerdict:
+          oneOf:
+            - $ref: "#/components/schemas/Recommendation"
+            - type: "null"
+    Dashboard:
+      type: object
+      required: [recent, topPlayable, topUnplayable, mostInteractedThisMonth]
+      properties:
+        recent:
+          type: array
+          items: { $ref: "#/components/schemas/DashboardGame" }
+        topPlayable:
+          type: array
+          items: { $ref: "#/components/schemas/DashboardGame" }
+        topUnplayable:
+          type: array
+          items: { $ref: "#/components/schemas/DashboardGame" }
+        mostInteractedThisMonth:
+          type: array
+          items: { $ref: "#/components/schemas/DashboardGame" }
+    Mechanic:
+      type: object
+      required: [id, name, currentVote, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        currentVote:
+          $ref: "#/components/schemas/TagVote"
+        status:
+          type: string
+          enum: [confirmed, removed]
+    TagProposal:
+      type: object
+      required: [id, name, currentVote, reportedByCurrentIdentity, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        currentVote:
+          $ref: "#/components/schemas/TagVote"
+        reportedByCurrentIdentity:
+          type: boolean
+        status:
+          type: string
+          enum: [pending, applied, rejected, hidden]
+  responses:
+    Healthy:
+      description: API is healthy
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [status]
+            properties:
+              status:
+                type: string
+                const: ok
+    BadRequest:
+      description: Invalid request
+    NotFound:
+      description: Game not found
+    RateLimited:
+      description: Too many write actions from this identity or IP in the current minute
