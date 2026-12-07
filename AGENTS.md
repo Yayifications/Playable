@@ -14,6 +14,8 @@ Users may propose a tag for a game. The proposing identity starts with one appro
 
 Public users cannot create, submit, or import games. Games are created manually or imported individually or in batches only through an authorized administrative workflow.
 
+The initial administrator is a small private quality-control and operations role, not a public account system or general CMS. Its first screens are the pending-draft queue, game review, and import/worker status. It may correct, approve, reject, keep pending, or mark duplicate catalog candidates; moderate hidden tag proposals and blocked terms; and remove games from public view without silently deleting participation history. Important actions are audited. Administrative authentication remains separate from anonymous participation and its provider is still a pending decision.
+
 Every game should support a shareable visual card that combines a game cover or screenshot with the current community verdict. Sharing targets include Instagram, TikTok, and other social platforms. The card and link preview must preserve the binary **Playable** or **Unplayable** language and must not introduce a numeric score.
 
 Games may be created manually or imported individually or in batches by an administrator from external providers. External results must be normalized, deduplicated, previewed, and approved before publication. Preserve provenance, attribution, and known image usage conditions.
@@ -44,6 +46,8 @@ Do not add microservices, GraphQL, Redis, Elasticsearch, Kafka, Kubernetes, or m
 - Store one recommendation per participation identity and game using a unique database constraint.
 - Use a random identifier in a signed, `HttpOnly`, `Secure`, and `SameSite` cookie for public participation. Do not add public user accounts without a new explicit product decision.
 - Treat anonymous identity as separate from abuse prevention. Neither a cookie, IP address, nor device signal proves one unique person.
+- Record the approximate connection country at the time of each real recommendation or tag-vote change when a trusted deployment edge provides it. Store only the normalized two-letter country code, never the source IP. Treat VPN/proxy exit location as the observed country, preserve unknown for unavailable or historical locations, and do not overwrite attribution when the saved choice is repeated unchanged.
+- Keep geographic analytics in the backlog while data accumulates. Do not expose country filters, rankings, exclusions, cohorts, or administrative geographic reports until there is an explicit product decision that the sample is sufficient and minimum privacy/quality thresholds have been agreed.
 - Protect write endpoints with layered rate limits and infrastructure controls. Use challenges selectively and validate their tokens on the server.
 - Keep IP addresses and browser fingerprints out of the core identity model.
 - Generate shareable cards from backend-owned verdict data and provide download or copy fallbacks when native sharing is unavailable.
@@ -51,6 +55,7 @@ Do not add microservices, GraphQL, Redis, Elasticsearch, Kafka, Kubernetes, or m
 - Make imports idempotent and auditable. Store provider identifiers, source URLs, retrieval timestamps, attribution, and approval history.
 - Bootstrap production with a reviewed catalog-only export containing normalized game metadata and provider provenance. Never copy the complete development database, public participation data, votes, recommendations, proposals, or test records into production.
 - Application deployments must run schema migrations but must not redownload or rebuild the complete game catalog. After the production bootstrap, add and refresh game metadata through incremental administrative imports or synchronization.
+- The current IGDB recent-catalog worker runs at most once per UTC day, stages newly discovered recent games as drafts, and never publishes, demotes, or overwrites an already published game. Publication remains an explicit administrative action.
 - Do not publish imported games automatically without an explicit future decision. An administrator reviews single and batch imports.
 - Do not assume an externally accessible cover or screenshot may be copied. Follow provider terms and per-image licenses.
 - Never call a game metadata provider in the user-facing read path. Serve catalog pages from Playable's PostgreSQL data even when a provider is unavailable or its quota is exhausted.
@@ -71,6 +76,7 @@ Do not add microservices, GraphQL, Redis, Elasticsearch, Kafka, Kubernetes, or m
 - The current architecture documents are `documents-sp/arquitectura.md` and `documents-en/architecture.md`.
 - The game-import exploration documents are `documents-sp/importacion-de-juegos.md` and `documents-en/game-import.md`; keep them equivalent when providers, import flows, or image policies change.
 - The scaling and cache planning documents are `documents-sp/escalabilidad-y-cache.md` and `documents-en/scaling-and-cache.md`; keep them equivalent when service topology, capacity assumptions, cache policy, or scaling triggers change.
+- The administration specifications are `documents-sp/administracion.md` and `documents-en/administration.md`; keep them equivalent when administrator scope, moderation, auditing, or access rules change.
 - `README.md` is the product description and source for the intended user experience.
 - Architecture documents are the source for technical decisions.
 - `progress.md` is the source for the current implementation status, completed work, and remaining work.
@@ -97,7 +103,7 @@ Do not silently decide the following when the choice would constrain later work:
 - Anti-bot challenge activation thresholds and the production edge rate-limit policy.
 - Final share-card formats, image rights policy, and whether direct social integrations are needed.
 - The game metadata provider or provider combination.
-- Administrator authorization and approval workflow for single and batch imports.
+- Administrative authentication provider and whether the first release supports one or several administrative identities.
 - Imported image storage, attribution, and removal policy.
 - The object storage and deployment providers.
 - Recommendation formulas beyond the agreed dashboard rankings.

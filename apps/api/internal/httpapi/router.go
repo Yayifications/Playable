@@ -14,12 +14,13 @@ import (
 )
 
 type RouterConfig struct {
-	Environment    string
-	WebOrigin      string
-	IdentitySecret string
-	IdentityStore  IdentityStore
-	VoteRateLimit  int
-	TagRateLimit   int
+	Environment         string
+	WebOrigin           string
+	IdentitySecret      string
+	InternalProxySecret string
+	IdentityStore       IdentityStore
+	VoteRateLimit       int
+	TagRateLimit        int
 }
 
 type recommendationRequest struct {
@@ -57,7 +58,7 @@ func NewRouter(service *game.Service, config RouterConfig) *gin.Engine {
 	manager := identityManager{secret: []byte(config.IdentitySecret), secure: config.Environment != "development", store: config.IdentityStore}
 	limiter := newFixedWindowLimiter()
 	v1 := router.Group("/api/v1")
-	v1.Use(limitRequestBody(), manager.optional())
+	v1.Use(limitRequestBody(), countryAttribution(config.InternalProxySecret), manager.optional())
 	v1.GET("/games", searchGames(service))
 	v1.GET("/games/:gameID", getGame(service))
 	v1.GET("/search-filters", getSearchFilters(service))
@@ -240,7 +241,7 @@ func putMechanicVote(service *game.Service) gin.HandlerFunc {
 			writeError(ctx, http.StatusBadRequest, "invalid_vote", "Vote must be support, oppose, or neutral.")
 			return
 		}
-		mechanic, err := service.SetMechanicVote(ctx.Request.Context(), gameID, tagID, identity, request.Vote)
+		mechanic, err := service.SetMechanicVote(ctx.Request.Context(), gameID, tagID, identity, request.Vote, requestCountry(ctx))
 		if errors.Is(err, game.ErrMechanicNotFound) {
 			writeError(ctx, http.StatusNotFound, "mechanic_not_found", "Confirmed mechanic not found.")
 			return
@@ -327,7 +328,7 @@ func putRecommendation(service *game.Service) gin.HandlerFunc {
 			writeError(ctx, http.StatusBadRequest, "invalid_recommendation", "Recommendation must be playable or unplayable.")
 			return
 		}
-		result, err := service.Recommend(ctx.Request.Context(), gameID, identity, request.Recommendation)
+		result, err := service.Recommend(ctx.Request.Context(), gameID, identity, request.Recommendation, requestCountry(ctx))
 		if err != nil {
 			writeError(ctx, http.StatusInternalServerError, "internal_error", "The recommendation could not be saved.")
 			return
@@ -353,7 +354,7 @@ func postTagProposal(service *game.Service) gin.HandlerFunc {
 			}
 			return
 		}
-		proposal, err := service.ProposeTag(ctx.Request.Context(), gameID, identity, request.Name)
+		proposal, err := service.ProposeTag(ctx.Request.Context(), gameID, identity, request.Name, requestCountry(ctx))
 		switch {
 		case errors.Is(err, game.ErrNotFound):
 			writeError(ctx, http.StatusNotFound, "game_not_found", "Game not found.")
@@ -396,7 +397,7 @@ func putTagProposalVote(service *game.Service) gin.HandlerFunc {
 			writeError(ctx, http.StatusBadRequest, "invalid_vote", "Vote must be support, oppose, or neutral.")
 			return
 		}
-		proposal, err := service.SetTagProposalVote(ctx.Request.Context(), gameID, proposalID, identity, request.Vote)
+		proposal, err := service.SetTagProposalVote(ctx.Request.Context(), gameID, proposalID, identity, request.Vote, requestCountry(ctx))
 		if errors.Is(err, game.ErrTagProposalNotFound) {
 			writeError(ctx, http.StatusNotFound, "tag_proposal_not_found", "Tag proposal not found.")
 			return

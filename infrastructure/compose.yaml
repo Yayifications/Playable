@@ -26,6 +26,7 @@ services:
       SEED_DEVELOPMENT_DATA: ${SEED_DEVELOPMENT_DATA:-false}
       WEB_ORIGIN: http://localhost:3000
       ANONYMOUS_IDENTITY_SECRET: ${ANONYMOUS_IDENTITY_SECRET:-local-only-change-this-secret-before-deploying}
+      INTERNAL_PROXY_SECRET: ${INTERNAL_PROXY_SECRET:-local-only-internal-country-signing-secret}
       TAG_APPROVAL_THRESHOLD: ${TAG_APPROVAL_THRESHOLD:-5}
       TAG_REPORT_THRESHOLD: ${TAG_REPORT_THRESHOLD:-3}
       VOTE_RATE_LIMIT_PER_MINUTE: ${VOTE_RATE_LIMIT_PER_MINUTE:-10}
@@ -44,10 +45,30 @@ services:
       dockerfile: Dockerfile
     environment:
       API_INTERNAL_URL: http://api:8080
+      INTERNAL_PROXY_SECRET: ${INTERNAL_PROXY_SECRET:-local-only-internal-country-signing-secret}
+      EDGE_COUNTRY_HEADER: ${EDGE_COUNTRY_HEADER:-}
     ports:
       - "3000:3000"
     depends_on:
       - api
+
+  catalog-sync-worker:
+    profiles: ["catalog-sync"]
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+    entrypoint: ["playable-catalog-sync-worker"]
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-playable}:${POSTGRES_PASSWORD:-playable_local}@database:5432/${POSTGRES_DB:-playable}?sslmode=disable
+      IGDB_CLIENT_ID: ${IGDB_CLIENT_ID:-}
+      IGDB_CLIENT_SECRET: ${IGDB_CLIENT_SECRET:-}
+      CATALOG_SYNC_LOOKBACK_DAYS: ${CATALOG_SYNC_LOOKBACK_DAYS:-30}
+      CATALOG_SYNC_LIMIT: ${CATALOG_SYNC_LIMIT:-1000}
+      CATALOG_SYNC_HOUR_UTC: ${CATALOG_SYNC_HOUR_UTC:-4}
+    depends_on:
+      database:
+        condition: service_healthy
 
 volumes:
   playable-postgres:

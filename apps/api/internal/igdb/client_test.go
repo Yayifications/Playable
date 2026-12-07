@@ -49,3 +49,40 @@ func TestCatalogQueryRejectsInvalidInput(t *testing.T) {
 		}
 	}
 }
+
+func TestRecentReleaseQueryUsesWindowAndPagination(t *testing.T) {
+	since := time.Date(2026, time.November, 7, 0, 0, 0, 0, time.UTC)
+	until := time.Date(2026, time.December, 7, 12, 0, 0, 0, time.UTC)
+	query, err := recentReleaseQuery(since, until, 500, 250)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, expected := range []string{
+		"first_release_date >= 1794009600",
+		"first_release_date <= 1796644800",
+		"sort updated_at desc",
+		"limit 250; offset 500;",
+	} {
+		if !strings.Contains(query, expected) {
+			t.Fatalf("query does not contain %q: %s", expected, query)
+		}
+	}
+}
+
+func TestRecentReleaseQueryRejectsInvalidInput(t *testing.T) {
+	now := time.Now().UTC()
+	for _, test := range []struct {
+		since  time.Time
+		until  time.Time
+		offset int
+		limit  int
+	}{
+		{since: now, until: now, limit: 100},
+		{since: now.Add(-time.Hour), until: now, offset: -1, limit: 100},
+		{since: now.Add(-time.Hour), until: now, limit: 501},
+	} {
+		if _, err := recentReleaseQuery(test.since, test.until, test.offset, test.limit); err == nil {
+			t.Fatal("recentReleaseQuery did not return an error")
+		}
+	}
+}

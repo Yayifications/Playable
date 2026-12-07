@@ -13,6 +13,7 @@ type Config struct {
 	Environment          string
 	WebOrigin            string
 	IdentitySecret       string
+	InternalProxySecret  string
 	TagApprovalThreshold int64
 	TagReportThreshold   int64
 	VoteRateLimit        int
@@ -29,6 +30,7 @@ func Load() (Config, error) {
 		Environment:         valueOrDefault("APP_ENV", "development"),
 		WebOrigin:           valueOrDefault("WEB_ORIGIN", "http://localhost:3000"),
 		IdentitySecret:      os.Getenv("ANONYMOUS_IDENTITY_SECRET"),
+		InternalProxySecret: os.Getenv("INTERNAL_PROXY_SECRET"),
 		SeedDevelopmentData: valueOrDefault("SEED_DEVELOPMENT_DATA", "false") == "true",
 		IGDBClientID:        os.Getenv("IGDB_CLIENT_ID"),
 		IGDBClientSecret:    os.Getenv("IGDB_CLIENT_SECRET"),
@@ -43,6 +45,9 @@ func Load() (Config, error) {
 	}
 	if config.Environment != "development" && len(config.IdentitySecret) < 32 {
 		return Config{}, fmt.Errorf("ANONYMOUS_IDENTITY_SECRET must contain at least 32 characters outside development")
+	}
+	if config.Environment != "development" && len(config.InternalProxySecret) < 32 {
+		return Config{}, fmt.Errorf("INTERNAL_PROXY_SECRET must contain at least 32 characters outside development")
 	}
 	if err := validateWebOrigin(config.WebOrigin, config.Environment != "development"); err != nil {
 		return Config{}, err

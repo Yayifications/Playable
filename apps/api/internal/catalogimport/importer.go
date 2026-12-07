@@ -19,7 +19,13 @@ const demoGameID = "22222222-2222-2222-2222-222222222222"
 
 type Importer struct {
 	pool   *pgxpool.Pool
-	client *igdb.Client
+	client catalogClient
+}
+
+type catalogClient interface {
+	FetchCatalogPage(context.Context, string, int, int, time.Time) (igdb.CatalogPage, error)
+	FetchPopularGames(context.Context, int) ([]igdb.Game, error)
+	FetchRecentReleasePage(context.Context, time.Time, time.Time, int, int) (igdb.CatalogPage, error)
 }
 
 type Result struct {
@@ -50,8 +56,103 @@ const (
 	upsertSkipped
 )
 
-func New(pool *pgxpool.Pool, client *igdb.Client) *Importer {
+func New(pool *pgxpool.Pool, client catalogClient) *Importer {
 	return &Importer{pool: pool, client: client}
+}
+
+func (importer *Importer) RecentSyncDue(ctx context.Context, now time.Time) (bool, error) {
+	if _, err := importer.pool.Exec(ctx, `
+		UPDATE catalog_import_jobs
+		SET status='failed', error_message='worker lease expired', completed_at=now()
+		WHERE provider='igdb' AND kind='recent_sync' AND status='running' AND started_at < $1`, now.UTC().Add(-30*time.Minute)); err != nil {
+		return false, fmt.Errorf("expire stale recent sync jobs: %w", err)
+	}
+	dayStart := time.Date(now.UTC().Year(), now.UTC().Month(), now.UTC().Day(), 0, 0, 0, 0, time.UTC)
+	var due bool
+	if err := importer.pool.QueryRow(ctx, `
+		SELECT NOT EXISTS (
+			SELECT 1 FROM catalog_import_jobs
+			WHERE provider='igdb' AND kind='recent_sync' AND status IN ('running','completed') AND started_at >= $1
+		)`, dayStart).Scan(&due); err != nil {
+		return false, fmt.Errorf("check recent sync schedule: %w", err)
+	}
+	return due, nil
+}
+
+func (importer *Importer) SyncRecent(ctx context.Context, now time.Time, lookbackDays, limit int) (result Result, returnedErr error) {
+	if lookbackDays < 1 || lookbackDays > 365 {
+		return result, fmt.Errorf("lookback days must be between 1 and 365")
+	}
+	if limit < 1 || limit > 5000 {
+		return result, fmt.Errorf("recent sync limit must be between 1 and 5000")
+	}
+	if err := importer.pool.QueryRow(ctx, `
+		INSERT INTO catalog_import_jobs (provider, kind, status, requested_count)
+		VALUES ('igdb', 'recent_sync', 'running', $1)
+		RETURNING id::text`, limit).Scan(&result.JobID); err != nil {
+		return result, fmt.Errorf("create recent sync job: %w", err)
+	}
+	defer func() {
+		finalStatus := "completed"
+		var message *string
+		if returnedErr != nil {
+			finalStatus = "failed"
+			text := returnedErr.Error()
+			message = &text
+		}
+		_, _ = importer.pool.Exec(context.Background(), `
+			UPDATE catalog_import_jobs
+			SET status=$2, imported_count=$3, updated_count=$4, skipped_count=$5, error_message=$6, completed_at=now()
+			WHERE id=$1`, result.JobID, finalStatus, result.Imported, result.Updated, result.Skipped, message)
+	}()
+
+	now = now.UTC()
+	since := now.AddDate(0, 0, -lookbackDays)
+	requestNumber := 0
+	for offset := 0; offset < limit; offset += 500 {
+		pageLimit := min(500, limit-offset)
+		databaseBefore, err := importer.databaseSize(ctx)
+		if err != nil {
+			return result, err
+		}
+		page, err := importer.client.FetchRecentReleasePage(ctx, since, now, offset, pageLimit)
+		if err != nil {
+			return result, fmt.Errorf("fetch recent releases at offset %d: %w", offset, err)
+		}
+
+		requestNumber++
+		request := RequestResult{Number: requestNumber, Segment: "recent", Offset: offset, ResponseBytes: page.ResponseBytes, Received: len(page.Games)}
+		for _, source := range page.Games {
+			outcome, err := importer.upsertGame(ctx, source, "draft", true)
+			if err != nil {
+				return result, fmt.Errorf("stage recent game %s (%d): %w", source.Name, source.ID, err)
+			}
+			switch outcome {
+			case upsertInserted:
+				request.Inserted++
+				result.Imported++
+			case upsertUpdated:
+				request.Updated++
+				result.Updated++
+			case upsertSkipped:
+				request.Skipped++
+				result.Skipped++
+			}
+		}
+		databaseAfter, err := importer.databaseSize(ctx)
+		if err != nil {
+			return result, err
+		}
+		request.DatabaseBytes = databaseAfter - databaseBefore
+		if err := importer.recordRequest(ctx, result.JobID, request); err != nil {
+			return result, err
+		}
+		result.Requests = append(result.Requests, request)
+		if len(page.Games) < pageLimit {
+			break
+		}
+	}
+	return result, nil
 }
 
 func (importer *Importer) Bootstrap(ctx context.Context, target int, publish bool) (result Result, returnedErr error) {
@@ -130,7 +231,7 @@ func (importer *Importer) Bootstrap(ctx context.Context, target int, publish boo
 					continue
 				}
 				seen[game.ID] = struct{}{}
-				outcome, err := importer.upsertGame(ctx, game, status)
+				outcome, err := importer.upsertGame(ctx, game, status, false)
 				if err != nil {
 					return result, fmt.Errorf("import %s (%d): %w", game.Name, game.ID, err)
 				}
@@ -213,7 +314,7 @@ func (importer *Importer) Initial(ctx context.Context, limit int, publish, remov
 		return result, err
 	}
 	for _, game := range games {
-		if _, err := importer.upsertGame(ctx, game, status); err != nil {
+		if _, err := importer.upsertGame(ctx, game, status, false); err != nil {
 			return result, fmt.Errorf("import %s (%d): %w", game.Name, game.ID, err)
 		}
 		result.Imported++
@@ -227,7 +328,7 @@ func (importer *Importer) Initial(ctx context.Context, limit int, publish, remov
 	return result, nil
 }
 
-func (importer *Importer) upsertGame(ctx context.Context, source igdb.Game, status string) (upsertResult, error) {
+func (importer *Importer) upsertGame(ctx context.Context, source igdb.Game, status string, preservePublished bool) (upsertResult, error) {
 	transaction, err := importer.pool.BeginTx(ctx, pgx.TxOptions{})
 	if err != nil {
 		return upsertSkipped, err
@@ -240,11 +341,19 @@ func (importer *Importer) upsertGame(ctx context.Context, source igdb.Game, stat
 	cover := imageURL("cover_big_2x", source.Cover.ImageID)
 	externalID := strconv.FormatInt(source.ID, 10)
 
-	var gameID string
+	var gameID, existingStatus string
 	outcome := upsertUpdated
-	err = transaction.QueryRow(ctx, `SELECT game_id::text FROM game_sources WHERE provider = 'igdb' AND external_id = $1`, externalID).Scan(&gameID)
+	err = transaction.QueryRow(ctx, `
+		SELECT source.game_id::text, game.catalog_status
+		FROM game_sources source
+		JOIN games game ON game.id=source.game_id
+		WHERE source.provider='igdb' AND source.external_id=$1
+		FOR UPDATE OF game`, externalID).Scan(&gameID, &existingStatus)
 	switch {
 	case err == nil:
+		if preservePublished && existingStatus == "published" {
+			return upsertSkipped, nil
+		}
 		_, err = transaction.Exec(ctx, `
 			UPDATE games SET name=$2, description=$3, release_date=$4, developer=$5, publisher=$6,
 				cover_image_path=$7, catalog_status=$8, updated_at=now()

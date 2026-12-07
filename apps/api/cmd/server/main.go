@@ -62,12 +62,13 @@ func run() error {
 		TagReportThreshold:   appConfig.TagReportThreshold,
 	})
 	router := httpapi.NewRouter(gameService, httpapi.RouterConfig{
-		Environment:    appConfig.Environment,
-		WebOrigin:      appConfig.WebOrigin,
-		IdentitySecret: appConfig.IdentitySecret,
-		IdentityStore:  queries,
-		VoteRateLimit:  appConfig.VoteRateLimit,
-		TagRateLimit:   appConfig.TagRateLimit,
+		Environment:         appConfig.Environment,
+		WebOrigin:           appConfig.WebOrigin,
+		IdentitySecret:      appConfig.IdentitySecret,
+		InternalProxySecret: appConfig.InternalProxySecret,
+		IdentityStore:       queries,
+		VoteRateLimit:       appConfig.VoteRateLimit,
+		TagRateLimit:        appConfig.TagRateLimit,
 	})
 
 	server := &http.Server{

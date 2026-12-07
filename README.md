@@ -8,7 +8,7 @@ Playable is a community-driven video game discovery and recommendation site buil
 
 There are no stars, numeric scores, public accounts, profiles, or registration. Visitors can search the catalog, open a game, leave a binary recommendation, explore community-confirmed mechanics, and create a visual verdict card for sharing. A signed anonymous browser identity preserves one active recommendation per game and can be changed later.
 
-Current status: [implementation progress](progress.md). Technical documentation: [architecture](documents-en/architecture.md), [game imports](documents-en/game-import.md), and [scaling and cache](documents-en/scaling-and-cache.md).
+Current status: [implementation progress](progress.md). Technical documentation: [architecture](documents-en/architecture.md), [administration](documents-en/administration.md), [game imports](documents-en/game-import.md), and [scaling and cache](documents-en/scaling-and-cache.md).
 
 ### Current features
 
@@ -139,6 +139,21 @@ docker compose --env-file .env -f infrastructure/compose.yaml run --rm --entrypo
 
 The bootstrap is explicit, resumable, and idempotent by IGDB ID. It runs only when invoked, continues from the existing published IGDB catalog, and requires `-publish` for games to appear publicly.
 
+To check for recent releases every day, configure the optional worker settings in `.env` and start its Compose profile:
+
+```dotenv
+CATALOG_SYNC_LOOKBACK_DAYS=30
+CATALOG_SYNC_LIMIT=1000
+CATALOG_SYNC_HOUR_UTC=4
+```
+
+```powershell
+docker compose --profile catalog-sync --env-file .env -f infrastructure/compose.yaml up -d catalog-sync-worker
+docker compose --profile catalog-sync --env-file .env -f infrastructure/compose.yaml logs -f catalog-sync-worker
+```
+
+The worker runs once when it starts and then daily at the configured UTC hour. It checks at most once per UTC day, retries failures after one hour, and saves newly discovered games as `draft`. It never publishes or modifies an already published game. A hosting scheduler can instead invoke a single due run with `playable-catalog-sync-worker -once`; `-force` is reserved for an intentional same-day rerun.
+
 Verify the published game count when using the default PostgreSQL credentials:
 
 ```powershell
@@ -207,7 +222,7 @@ Playable is available under the [MIT License](LICENSE). Anyone may inspect, copy
 
 ## Español
 
-Estado actual: [progreso de implementación](progress.md). Documentación técnica: [arquitectura en español](documents-sp/arquitectura.md), [importación de juegos](documents-sp/importacion-de-juegos.md), [escalabilidad y caché](documents-sp/escalabilidad-y-cache.md), [architecture in English](documents-en/architecture.md) y [scaling and cache](documents-en/scaling-and-cache.md).
+Estado actual: [progreso de implementación](progress.md). Documentación técnica: [arquitectura en español](documents-sp/arquitectura.md), [administración](documents-sp/administracion.md), [importación de juegos](documents-sp/importacion-de-juegos.md), [escalabilidad y caché](documents-sp/escalabilidad-y-cache.md), [architecture in English](documents-en/architecture.md) y [administration in English](documents-en/administration.md).
 
 Playable será un sitio web sencillo para descubrir videojuegos, recomendarlos con una decisión directa —**Playable** o **Unplayable**— y compartir visualmente el veredicto de la comunidad.
 
@@ -257,6 +272,8 @@ El contenido compartido mantendrá la recomendación binaria. No necesita mostra
 ## Identidad y participación
 
 Playable no tiene cuentas públicas, registro, perfiles ni inicio de sesión. En la primera participación, el API crea una identidad anónima opaca y la guarda durante un año en una cookie firmada y `HttpOnly`. Esa identidad permite conservar una elección por juego y un voto por mecánica en ese navegador, tanto antes como después de su confirmación.
+
+Cuando la infraestructura de despliegue entrega una señal GeoIP confiable, cada cambio real de recomendación o voto de tag conserva solamente el país aproximado de la conexión. No se guarda la IP y una VPN se interpreta como el país de salida. Los datos anteriores o sin señal válida quedan como desconocidos; repetir una selección idéntica no cambia el país histórico.
 
 La identidad anónima evita duplicados accidentales dentro del mismo navegador, pero no demuestra que exista una sola persona detrás de cada interacción. Borrar cookies o cambiar de dispositivo permite obtener una identidad nueva. Por eso la integridad de la comunidad dependerá también de límites de frecuencia, detección de automatización y protección de infraestructura.
 
@@ -369,6 +386,8 @@ Los participantes no podrán crear, sugerir ni importar juegos. Su contribución
 El administrador tendrá creación manual e importación asistida desde proveedores externos. También podrá iniciar importaciones masivas mediante una lista de identificadores, un CSV o una búsqueda controlada. Los datos se normalizarán y se mostrarán en una vista previa antes de publicarse; una API externa no publicará juegos directamente.
 
 Portadas y screenshots podrán obtenerse junto con la metadata solamente cuando los términos del proveedor y la licencia de cada imagen lo permitan. Playable conservará la fuente, atribución y fecha de consulta. La estrategia y las APIs candidatas se describen en [importación de juegos y fuentes externas](documents-sp/importacion-de-juegos.md).
+
+El alcance del panel privado, sus tres pantallas iniciales, acciones de catálogo, moderación, auditoría y requisitos de seguridad se define en [administración de Playable](documents-sp/administracion.md). El panel todavía no está implementado y su proveedor de autenticación continúa pendiente.
 
 Un juego nuevo deberá incluir como mínimo:
 
@@ -542,6 +561,21 @@ docker compose --env-file .env -f infrastructure/compose.yaml run --rm --entrypo
 ```
 
 El comando no corre al iniciar la aplicación ni durante un despliegue. Es idempotente por ID de IGDB, continúa desde la cantidad existente hasta alcanzar el objetivo, registra por request los bytes recibidos y el crecimiento observado de PostgreSQL, y solo hace públicos los resultados cuando se incluye `-publish`.
+
+Para revisar lanzamientos recientes todos los días, se configuran las opciones del worker en `.env` y se activa su perfil de Compose:
+
+```dotenv
+CATALOG_SYNC_LOOKBACK_DAYS=30
+CATALOG_SYNC_LIMIT=1000
+CATALOG_SYNC_HOUR_UTC=4
+```
+
+```powershell
+docker compose --profile catalog-sync --env-file .env -f infrastructure/compose.yaml up -d catalog-sync-worker
+docker compose --profile catalog-sync --env-file .env -f infrastructure/compose.yaml logs -f catalog-sync-worker
+```
+
+El worker corre una vez al iniciar y luego diariamente a la hora UTC configurada. Revisa como máximo una vez por día UTC, reintenta los fallos una hora después y guarda los juegos nuevos como `draft`. Nunca publica ni modifica un juego ya publicado. Un scheduler del hosting también puede invocar una sola ejecución pendiente con `playable-catalog-sync-worker -once`; `-force` queda reservado para repetir intencionalmente el mismo día.
 
 Se puede comprobar la cantidad de juegos publicados con las credenciales predeterminadas de PostgreSQL:
 

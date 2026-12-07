@@ -189,7 +189,8 @@ FROM set_tag_proposal_vote(
     $2,
     $3,
     $4::smallint,
-    $5
+    $5,
+    NULLIF($6::text, '')
 )
 `
 
@@ -199,6 +200,7 @@ type SetTagProposalVoteParams struct {
 	IdentityID     pgtype.UUID `json:"identity_id"`
 	Vote           int16       `json:"vote"`
 	ApprovalMargin int64       `json:"approval_margin"`
+	CountryCode    string      `json:"country_code"`
 }
 
 func (q *Queries) SetTagProposalVote(ctx context.Context, arg SetTagProposalVoteParams) (int64, error) {
@@ -208,6 +210,7 @@ func (q *Queries) SetTagProposalVote(ctx context.Context, arg SetTagProposalVote
 		arg.IdentityID,
 		arg.Vote,
 		arg.ApprovalMargin,
+		arg.CountryCode,
 	)
 	var affected int64
 	err := row.Scan(&affected)
@@ -233,11 +236,17 @@ WITH proposal AS (
     DO UPDATE SET updated_at = now()
     RETURNING id, name
 ), vote AS (
-    INSERT INTO tag_proposal_votes (proposal_id, identity_id, value)
-    SELECT id, $4, 1 FROM proposal
-    ON CONFLICT (proposal_id, identity_id)
-    DO UPDATE SET value = 1
+    INSERT INTO tag_proposal_votes (proposal_id, identity_id, value, country_code)
+    SELECT id, $4, 1, NULLIF($5::text, '') FROM proposal
+    ON CONFLICT (proposal_id, identity_id) DO UPDATE
+    SET value = 1, country_code = EXCLUDED.country_code
+    WHERE tag_proposal_votes.value IS DISTINCT FROM 1
     RETURNING proposal_id
+), event AS (
+    INSERT INTO tag_proposal_vote_events (proposal_id, game_id, tag_name, identity_id, vote, country_code)
+    SELECT proposal.id, $1, proposal.name, $4, 1, NULLIF($5::text, '')
+    FROM proposal JOIN vote ON vote.proposal_id = proposal.id
+    RETURNING id
 )
 SELECT
     proposal.id,
@@ -254,6 +263,7 @@ type UpsertTagProposalVoteParams struct {
 	Name           string      `json:"name"`
 	NormalizedName string      `json:"normalized_name"`
 	IdentityID     pgtype.UUID `json:"identity_id"`
+	CountryCode    string      `json:"country_code"`
 }
 
 type UpsertTagProposalVoteRow struct {
@@ -271,6 +281,7 @@ func (q *Queries) UpsertTagProposalVote(ctx context.Context, arg UpsertTagPropos
 		arg.Name,
 		arg.NormalizedName,
 		arg.IdentityID,
+		arg.CountryCode,
 	)
 	var i UpsertTagProposalVoteRow
 	err := row.Scan(

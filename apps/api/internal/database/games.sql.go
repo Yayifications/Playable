@@ -587,18 +587,20 @@ WITH locked_tag AS MATERIALIZED (
     DELETE FROM game_tag_votes gtv
     USING target
     WHERE gtv.game_id = target.game_id AND gtv.tag_id = target.tag_id AND gtv.identity_id = $4
+      AND target.old_vote IS DISTINCT FROM $1::smallint
     RETURNING gtv.identity_id
 ), saved_vote AS (
-    INSERT INTO game_tag_votes (game_id, tag_id, identity_id, value)
-    SELECT target.game_id, target.tag_id, $4, $1::smallint
+    INSERT INTO game_tag_votes (game_id, tag_id, identity_id, value, country_code)
+    SELECT target.game_id, target.tag_id, $4, $1::smallint, NULLIF($5::text, '')
     FROM target, (SELECT count(*) FROM removed_vote) dependency
     WHERE $1::smallint <> 0
+      AND target.old_vote IS DISTINCT FROM $1::smallint
       AND NOT (
         target.oppositions - CASE WHEN target.old_vote = -1 THEN 1 ELSE 0 END + CASE WHEN $1::smallint = -1 THEN 1 ELSE 0 END
         > target.approvals - CASE WHEN target.old_vote = 1 THEN 1 ELSE 0 END + CASE WHEN $1::smallint = 1 THEN 1 ELSE 0 END
       )
     ON CONFLICT (game_id, tag_id, identity_id)
-    DO UPDATE SET value = EXCLUDED.value, updated_at = now()
+    DO UPDATE SET value = EXCLUDED.value, country_code = EXCLUDED.country_code, updated_at = now()
     RETURNING identity_id
 ), decision AS MATERIALIZED (
     SELECT
@@ -606,6 +608,13 @@ WITH locked_tag AS MATERIALIZED (
         (target.approvals - CASE WHEN target.old_vote = 1 THEN 1 ELSE 0 END + CASE WHEN $1::smallint = 1 THEN 1 ELSE 0 END)::bigint AS new_approvals,
         (target.oppositions - CASE WHEN target.old_vote = -1 THEN 1 ELSE 0 END + CASE WHEN $1::smallint = -1 THEN 1 ELSE 0 END)::bigint AS new_oppositions
     FROM target, (SELECT count(*) FROM saved_vote) dependency
+), recorded_event AS (
+    INSERT INTO game_tag_vote_events (game_id, tag_id, identity_id, vote, country_code)
+    SELECT decision.game_id, decision.tag_id, $4, $1::smallint,
+           NULLIF($5::text, '')
+    FROM decision
+    WHERE decision.old_vote IS DISTINCT FROM $1::smallint
+    RETURNING id
 ), updated_proposal AS (
     UPDATE tag_proposals tp
     SET status = 'rejected', updated_at = now()
@@ -631,10 +640,11 @@ FROM decision
 `
 
 type SetGameMechanicVoteParams struct {
-	Vote       int16       `json:"vote"`
-	GameID     pgtype.UUID `json:"game_id"`
-	TagID      pgtype.UUID `json:"tag_id"`
-	IdentityID pgtype.UUID `json:"identity_id"`
+	Vote        int16       `json:"vote"`
+	GameID      pgtype.UUID `json:"game_id"`
+	TagID       pgtype.UUID `json:"tag_id"`
+	IdentityID  pgtype.UUID `json:"identity_id"`
+	CountryCode string      `json:"country_code"`
 }
 
 type SetGameMechanicVoteRow struct {
@@ -650,6 +660,7 @@ func (q *Queries) SetGameMechanicVote(ctx context.Context, arg SetGameMechanicVo
 		arg.GameID,
 		arg.TagID,
 		arg.IdentityID,
+		arg.CountryCode,
 	)
 	var i SetGameMechanicVoteRow
 	err := row.Scan(

@@ -129,6 +129,12 @@ The choice will always be presented as Playable or Unplayable. The application w
 
 Public participation exclusively uses an anonymous identity. Public accounts, registration, sign-in, aliases, avatars, and profiles are not implemented. The API creates a random identifier on the first write and returns it in a signed, `HttpOnly`, `SameSite=Lax` cookie with a one-year lifetime, renewed on participation. Production cookies use `Secure`; local HTTP development omits it. PostgreSQL enforces one recommendation per identity and game and one tag vote per identity and proposal.
 
+Every real recommendation, proposal-vote, or confirmed-tag-vote change also stores the connection's approximate country code at that moment when the deployment can obtain it from a trusted edge or CDN. This is observed location, not nationality or residence: a VPN or proxy produces its exit country. The source IP is never persisted. Historical interactions and interactions without a valid signal remain unknown; repeating an unchanged selection neither rewrites its attribution nor creates another event. Tag-vote changes back to neutral are retained in vote history.
+
+Next.js reads only the header configured by `EDGE_COUNTRY_HEADER`, normalizes a two-letter code, and signs it with `INTERNAL_PROXY_SECRET` before forwarding it to the API. The signature includes a timestamp and expires after five minutes. Public infrastructure must overwrite or strip client-supplied values for that header and prevent direct access to the API; an invalid signature never blocks participation and only discards the country.
+
+Geographic analysis is deliberately kept in the backlog while data accumulates. Country endpoints, filters, rankings, exclusions, cohorts, and administrative geographic reports must not be created until a new explicit decision determines that the sample is sufficient and minimum privacy and quality thresholds have been agreed. Capturing the data now does not make it public.
+
 The identity belongs to the browser and may be lost when data is cleared or the person changes devices. It is not intended to prove one unique person. An IP address will not be treated as the primary identity, and fingerprinting must not be treated as proof of a unique person.
 
 Automation protection will remain independent from the account model and combine:
@@ -226,7 +232,7 @@ The API must:
 
 ## Administrative access
 
-Public participants will not authenticate. Authorization for the administrative panel will remain separate from anonymous participation and must protect manual creation, import, review, and catalog publication. Its concrete mechanism remains a pending decision.
+Public participants will not authenticate. Authorization for the administrative panel will remain separate from anonymous participation and must protect manual creation, import, review, publication, moderation, and operational supervision. The first version will be a small private panel with a draft queue, game review, and import/worker status; it will not be a public account system or general CMS. Every sensitive action will be authorized in the API and retain an audit trail. The concrete authentication mechanism remains a pending decision. The complete scope is in [Playable administration](administration.md).
 
 ## Images
 
@@ -241,6 +247,8 @@ Games may be created manually or imported from external providers only through a
 Single and batch imports will follow search, normalization, duplicate detection, preview, administrative approval, and transactional publication. Batch jobs will be persisted in PostgreSQL and must be idempotent, retryable, and auditable. No external result will be published automatically in the initial catalog.
 
 The IGDB adapter obtains and renews OAuth tokens only in the backend and limits requests to three per second. The bootstrap command completes a total target through recent, classic, and popular game segments; it is resumable and idempotent, preserves the JSON snapshot and `IGDB + ID` provenance, and records response bytes, inserted or updated rows, and observed PostgreSQL growth per request. The approved local load contains 5,000 real games; user visits read only PostgreSQL.
+
+An incremental IGDB worker checks a configurable recent-release window every day, defaulting to 30 days, 1,000 candidates, and 04:00 UTC. It runs at startup and then at the configured hour, while PostgreSQL prevents more than one completed execution per UTC day and more than one concurrent job. Jobs abandoned for over 30 minutes are marked failed, and errors retry after one hour. New games are stored as `draft`; existing drafts may be refreshed, but this worker never changes or demotes a `published` game. Publication still requires administrative review and approval.
 
 Production will be initialized from a reviewed, versioned JSON export containing only published games with provenance, their aliases, images, platforms, relations, and provider snapshots. The exporter reads the six allowed tables from an ordered, repeatable snapshot. It excludes users, identities, recommendations, community tags, proposals, votes, reports, and operational import-job audit data.
 

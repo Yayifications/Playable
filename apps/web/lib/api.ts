@@ -1,4 +1,5 @@
-import { cookies } from "next/headers";
+import { createHmac } from "node:crypto";
+import { cookies, headers } from "next/headers";
 import type { Dashboard, Game, GameSummary, Mechanic, Recommendation, SearchFilters, SearchResponse, TagProposal, TagVote } from "@/lib/types";
 
 const apiURL = process.env.API_INTERNAL_URL ?? "http://localhost:8080";
@@ -12,7 +13,20 @@ export type APIResult<T> = { data: T; setCookie: string | null };
 async function requestHeaders(): Promise<HeadersInit> {
   const cookieStore = await cookies();
   const cookie = cookieStore.toString();
-  return { "Content-Type": "application/json", ...(cookie ? { Cookie: cookie } : {}) };
+  const result: Record<string, string> = { "Content-Type": "application/json", ...(cookie ? { Cookie: cookie } : {}) };
+  const sourceHeader = process.env.EDGE_COUNTRY_HEADER?.trim();
+  const secret = process.env.INTERNAL_PROXY_SECRET;
+  if (sourceHeader && secret) {
+    const country = (await headers()).get(sourceHeader)?.trim().toUpperCase() ?? "";
+    if (/^[A-Z]{2}$/.test(country) && country !== "XX" && country !== "ZZ") {
+      const timestamp = Math.floor(Date.now() / 1000).toString();
+      result["X-Playable-Country"] = country;
+      result["X-Playable-Country-Timestamp"] = timestamp;
+      result["X-Playable-Country-Signature"] = createHmac("sha256", secret)
+        .update(`${country}\n${timestamp}`).digest("base64url");
+    }
+  }
+  return result;
 }
 
 async function parseResponse<T>(response: Response, fallback: string): Promise<APIResult<T>> {

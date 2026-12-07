@@ -175,9 +175,11 @@ The IGDB adapter and bootstrap command are implemented. They authenticate with T
 
 Jobs are recorded in `catalog_import_jobs`; `game_sources` preserves the external ID, URL, checksum, retrieval time, and JSON snapshot. Execution is idempotent by `provider + external_id`, continues until a total target is reached, and `catalog_import_requests` stores measurements for every external page. Publication requires the explicit `--publish` flag; the `playable-catalog-bootstrap` command does not run at application startup or deployment.
 
+The `playable-catalog-sync-worker` command implements incremental synchronization of recent releases. By default, it checks the last 30 days every day, up to 1,000 candidates, at 04:00 UTC. Every request uses the same audited metrics as the bootstrap. New results remain public-invisible drafts, and known drafts may be refreshed idempotently. When an IGDB ID already belongs to a published game, the worker skips it without changing metadata or status. A partial index prevents concurrent synchronizations; the worker does not repeat a completed job on the same UTC day, recovers abandoned jobs, and retries transient failures one hour later.
+
 The `playable-catalog-export` and `playable-catalog-import` commands transport the approved catalog to production without copying the complete database. Version 1 of the JSON contains `games`, `game_sources`, `game_aliases`, `game_images`, referenced platforms, and `game_platforms`. It selects only published games that have provenance. The ordered file has a reproducible SHA-256, and import supports `-dry-run`, validates the complete document, and rejects metadata conflicts inside one transaction. It does not include `users`, identities, recommendations, community tags, proposals, votes, reports, `catalog_import_jobs`, or `catalog_import_requests`.
 
-Administrative preview, per-item retries, periodic synchronization, owned image storage, and final confirmation of image usage terms remain pending.
+Administrative preview and approval, per-item retries, quota budgeting and alerts, owned image storage, and final confirmation of image usage terms remain pending. The agreed queue, review actions, and audit trail are specified in [Playable administration](administration.md).
 
 ## Technical spike before provider selection
 

@@ -40,11 +40,17 @@ WITH proposal AS (
     DO UPDATE SET updated_at = now()
     RETURNING id, name
 ), vote AS (
-    INSERT INTO tag_proposal_votes (proposal_id, identity_id, value)
-    SELECT id, sqlc.arg(identity_id), 1 FROM proposal
-    ON CONFLICT (proposal_id, identity_id)
-    DO UPDATE SET value = 1
+    INSERT INTO tag_proposal_votes (proposal_id, identity_id, value, country_code)
+    SELECT id, sqlc.arg(identity_id), 1, NULLIF(sqlc.arg(country_code)::text, '') FROM proposal
+    ON CONFLICT (proposal_id, identity_id) DO UPDATE
+    SET value = 1, country_code = EXCLUDED.country_code
+    WHERE tag_proposal_votes.value IS DISTINCT FROM 1
     RETURNING proposal_id
+), event AS (
+    INSERT INTO tag_proposal_vote_events (proposal_id, game_id, tag_name, identity_id, vote, country_code)
+    SELECT proposal.id, sqlc.arg(game_id), proposal.name, sqlc.arg(identity_id), 1, NULLIF(sqlc.arg(country_code)::text, '')
+    FROM proposal JOIN vote ON vote.proposal_id = proposal.id
+    RETURNING id
 )
 SELECT
     proposal.id,
@@ -62,7 +68,8 @@ FROM set_tag_proposal_vote(
     sqlc.arg(game_id),
     sqlc.arg(identity_id),
     sqlc.arg(vote)::smallint,
-    sqlc.arg(approval_margin)
+    sqlc.arg(approval_margin),
+    NULLIF(sqlc.arg(country_code)::text, '')
 );
 
 -- name: GetTagProposalState :one

@@ -307,13 +307,13 @@ func (service *Service) Get(ctx context.Context, gameID, identityID pgtype.UUID)
 	}, nil
 }
 
-func (service *Service) SetMechanicVote(ctx context.Context, gameID, tagID, identityID pgtype.UUID, vote string) (Mechanic, error) {
+func (service *Service) SetMechanicVote(ctx context.Context, gameID, tagID, identityID pgtype.UUID, vote string, countryCode ...string) (Mechanic, error) {
 	voteValue, valid := map[string]int16{"support": 1, "oppose": -1, "neutral": 0}[vote]
 	if !valid {
 		return Mechanic{}, ErrInvalidTag
 	}
 	row, err := service.queries.SetGameMechanicVote(ctx, database.SetGameMechanicVoteParams{
-		GameID: gameID, TagID: tagID, IdentityID: identityID, Vote: voteValue,
+		GameID: gameID, TagID: tagID, IdentityID: identityID, Vote: voteValue, CountryCode: optionalCountry(countryCode),
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Mechanic{}, ErrMechanicNotFound
@@ -324,12 +324,12 @@ func (service *Service) SetMechanicVote(ctx context.Context, gameID, tagID, iden
 	return Mechanic{ID: uuidString(row.ID), Name: row.Name, CurrentVote: voteName(row.CurrentVote), Status: row.Status}, nil
 }
 
-func (service *Service) Recommend(ctx context.Context, gameID, identityID pgtype.UUID, value string) (RecommendationResult, error) {
+func (service *Service) Recommend(ctx context.Context, gameID, identityID pgtype.UUID, value string, countryCode ...string) (RecommendationResult, error) {
 	if value != "playable" && value != "unplayable" {
 		return RecommendationResult{}, fmt.Errorf("recommendation must be playable or unplayable")
 	}
 	recommendation, err := service.queries.UpsertGameRecommendation(ctx, database.UpsertGameRecommendationParams{
-		IdentityID: identityID, GameID: gameID, Recommendation: value,
+		IdentityID: identityID, GameID: gameID, Recommendation: value, CountryCode: optionalCountry(countryCode),
 	})
 	if err != nil {
 		return RecommendationResult{}, fmt.Errorf("save recommendation: %w", err)
@@ -341,7 +341,7 @@ func (service *Service) Recommend(ctx context.Context, gameID, identityID pgtype
 	return RecommendationResult{Recommendation: recommendation, CommunityVerdict: verdictFromSummary(summary)}, nil
 }
 
-func (service *Service) ProposeTag(ctx context.Context, gameID, identityID pgtype.UUID, name string) (TagProposal, error) {
+func (service *Service) ProposeTag(ctx context.Context, gameID, identityID pgtype.UUID, name string, countryCode ...string) (TagProposal, error) {
 	cleanName, normalizedName, err := validateTag(name)
 	if err != nil {
 		return TagProposal{}, err
@@ -363,7 +363,7 @@ func (service *Service) ProposeTag(ctx context.Context, gameID, identityID pgtyp
 	}
 
 	proposal, err := service.queries.UpsertTagProposalVote(ctx, database.UpsertTagProposalVoteParams{
-		GameID: gameID, Name: cleanName, NormalizedName: normalizedName, IdentityID: identityID,
+		GameID: gameID, Name: cleanName, NormalizedName: normalizedName, IdentityID: identityID, CountryCode: optionalCountry(countryCode),
 	})
 	if err != nil {
 		return TagProposal{}, fmt.Errorf("save tag proposal: %w", err)
@@ -371,7 +371,7 @@ func (service *Service) ProposeTag(ctx context.Context, gameID, identityID pgtyp
 	return proposalFromRow(proposal.ID, proposal.Name, proposal.CurrentVote, proposal.ReportedByCurrentIdentity, proposal.Status), nil
 }
 
-func (service *Service) SetTagProposalVote(ctx context.Context, gameID, proposalID, identityID pgtype.UUID, vote string) (TagProposal, error) {
+func (service *Service) SetTagProposalVote(ctx context.Context, gameID, proposalID, identityID pgtype.UUID, vote string, countryCode ...string) (TagProposal, error) {
 	voteValue, valid := map[string]int16{"support": 1, "oppose": -1, "neutral": 0}[vote]
 	if !valid {
 		return TagProposal{}, ErrInvalidTag
@@ -379,6 +379,7 @@ func (service *Service) SetTagProposalVote(ctx context.Context, gameID, proposal
 	affected, err := service.queries.SetTagProposalVote(ctx, database.SetTagProposalVoteParams{
 		ProposalID: proposalID, GameID: gameID, IdentityID: identityID, Vote: voteValue,
 		ApprovalMargin: service.approvalThreshold,
+		CountryCode:    optionalCountry(countryCode),
 	})
 	if err != nil {
 		return TagProposal{}, fmt.Errorf("set tag proposal vote: %w", err)
@@ -396,6 +397,13 @@ func (service *Service) SetTagProposalVote(ctx context.Context, gameID, proposal
 		return TagProposal{}, fmt.Errorf("get tag proposal: %w", err)
 	}
 	return proposalFromRow(proposal.ID, proposal.Name, proposal.CurrentVote, proposal.ReportedByCurrentIdentity, proposal.Status), nil
+}
+
+func optionalCountry(values []string) string {
+	if len(values) == 0 {
+		return ""
+	}
+	return values[0]
 }
 
 func (service *Service) ReportTagProposal(ctx context.Context, gameID, proposalID, identityID pgtype.UUID, reason string) (TagReportResult, error) {

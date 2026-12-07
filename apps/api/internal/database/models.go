@@ -78,6 +78,7 @@ type GameRecommendation struct {
 	CreatedAt      pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
 	IdentityID     pgtype.UUID        `json:"identity_id"`
+	CountryCode    pgtype.Text        `json:"country_code"`
 }
 
 type GameRecommendationEvent struct {
@@ -86,6 +87,7 @@ type GameRecommendationEvent struct {
 	IdentityID     pgtype.UUID        `json:"identity_id"`
 	Recommendation string             `json:"recommendation"`
 	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	CountryCode    pgtype.Text        `json:"country_code"`
 }
 
 type GameSource struct {
@@ -104,12 +106,23 @@ type GameTag struct {
 }
 
 type GameTagVote struct {
-	GameID     pgtype.UUID        `json:"game_id"`
-	TagID      pgtype.UUID        `json:"tag_id"`
-	IdentityID pgtype.UUID        `json:"identity_id"`
-	Value      int16              `json:"value"`
-	CreatedAt  pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt  pgtype.Timestamptz `json:"updated_at"`
+	GameID      pgtype.UUID        `json:"game_id"`
+	TagID       pgtype.UUID        `json:"tag_id"`
+	IdentityID  pgtype.UUID        `json:"identity_id"`
+	Value       int16              `json:"value"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
+	CountryCode pgtype.Text        `json:"country_code"`
+}
+
+type GameTagVoteEvent struct {
+	ID          int64              `json:"id"`
+	GameID      pgtype.UUID        `json:"game_id"`
+	TagID       pgtype.UUID        `json:"tag_id"`
+	IdentityID  pgtype.UUID        `json:"identity_id"`
+	Vote        int16              `json:"vote"`
+	CountryCode pgtype.Text        `json:"country_code"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
 }
 
 type ParticipationIdentity struct {
@@ -149,10 +162,22 @@ type TagProposalReport struct {
 }
 
 type TagProposalVote struct {
-	ProposalID pgtype.UUID        `json:"proposal_id"`
-	IdentityID pgtype.UUID        `json:"identity_id"`
-	CreatedAt  pgtype.Timestamptz `json:"created_at"`
-	Value      int16              `json:"value"`
+	ProposalID  pgtype.UUID        `json:"proposal_id"`
+	IdentityID  pgtype.UUID        `json:"identity_id"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	Value       int16              `json:"value"`
+	CountryCode pgtype.Text        `json:"country_code"`
+}
+
+type TagProposalVoteEvent struct {
+	ID          int64              `json:"id"`
+	ProposalID  pgtype.UUID        `json:"proposal_id"`
+	GameID      pgtype.UUID        `json:"game_id"`
+	TagName     string             `json:"tag_name"`
+	IdentityID  pgtype.UUID        `json:"identity_id"`
+	Vote        int16              `json:"vote"`
+	CountryCode pgtype.Text        `json:"country_code"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
 }
 
 type User struct {

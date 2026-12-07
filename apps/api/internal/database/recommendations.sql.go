@@ -50,21 +50,38 @@ func (q *Queries) GetGameRecommendationSummary(ctx context.Context, gameID pgtyp
 }
 
 const upsertGameRecommendation = `-- name: UpsertGameRecommendation :one
-INSERT INTO game_recommendations (identity_id, game_id, recommendation)
-VALUES ($1, $2, $3)
-ON CONFLICT (identity_id, game_id)
-DO UPDATE SET recommendation = EXCLUDED.recommendation, updated_at = now()
-RETURNING recommendation
+WITH saved AS (
+    INSERT INTO game_recommendations (identity_id, game_id, recommendation, country_code)
+    VALUES ($1, $2, $3, NULLIF($4::text, ''))
+    ON CONFLICT (identity_id, game_id) DO UPDATE
+    SET recommendation = EXCLUDED.recommendation,
+        country_code = EXCLUDED.country_code,
+        updated_at = now()
+    WHERE game_recommendations.recommendation IS DISTINCT FROM EXCLUDED.recommendation
+    RETURNING recommendation
+)
+SELECT recommendation FROM saved
+UNION ALL
+SELECT recommendation FROM game_recommendations
+WHERE identity_id = $1 AND game_id = $2
+  AND NOT EXISTS (SELECT 1 FROM saved)
+LIMIT 1
 `
 
 type UpsertGameRecommendationParams struct {
 	IdentityID     pgtype.UUID `json:"identity_id"`
 	GameID         pgtype.UUID `json:"game_id"`
 	Recommendation string      `json:"recommendation"`
+	CountryCode    string      `json:"country_code"`
 }
 
 func (q *Queries) UpsertGameRecommendation(ctx context.Context, arg UpsertGameRecommendationParams) (string, error) {
-	row := q.db.QueryRow(ctx, upsertGameRecommendation, arg.IdentityID, arg.GameID, arg.Recommendation)
+	row := q.db.QueryRow(ctx, upsertGameRecommendation,
+		arg.IdentityID,
+		arg.GameID,
+		arg.Recommendation,
+		arg.CountryCode,
+	)
 	var recommendation string
 	err := row.Scan(&recommendation)
 	return recommendation, err

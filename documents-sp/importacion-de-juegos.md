@@ -175,9 +175,11 @@ El adaptador IGDB y el comando de bootstrap ya están implementados. Autentican 
 
 Los trabajos quedan registrados en `catalog_import_jobs`; `game_sources` conserva ID externo, URL, checksum, fecha y snapshot JSON. La ejecución es idempotente por `provider + external_id`, continúa hasta un objetivo total y la tabla `catalog_import_requests` conserva las mediciones de cada página externa. La publicación requiere la bandera explícita `--publish`; el comando `playable-catalog-bootstrap` no se ejecuta al iniciar la aplicación ni al desplegar.
 
+El comando `playable-catalog-sync-worker` implementa la sincronización incremental de lanzamientos recientes. Por defecto revisa diariamente los últimos 30 días, hasta 1,000 candidatos, a las 04:00 UTC. Cada request se audita con el mismo esquema de métricas del bootstrap. Los nuevos resultados quedan como borradores invisibles para el público y los borradores ya conocidos pueden actualizarse idempotentemente. Si el ID de IGDB ya corresponde a un juego publicado, el worker lo omite sin alterar metadata ni estado. Un índice parcial evita dos sincronizaciones simultáneas; el worker no repite un trabajo completado el mismo día UTC, recupera trabajos abandonados y reintenta fallos transitorios una hora después.
+
 Los comandos `playable-catalog-export` y `playable-catalog-import` transportan el catálogo aprobado a producción sin copiar la base completa. El JSON versión 1 contiene `games`, `game_sources`, `game_aliases`, `game_images`, las plataformas referenciadas y `game_platforms`. Solo selecciona juegos publicados que tengan procedencia. El archivo ordenado tiene SHA-256 reproducible y la importación ofrece `-dry-run`, valida el documento completo y rechaza conflictos de metadata dentro de una transacción. No incluye `users`, identidades, recomendaciones, tags comunitarios, propuestas, votos, reportes, `catalog_import_jobs` ni `catalog_import_requests`.
 
-Aún faltan preview administrativo, reintentos por elemento, sincronización periódica, almacenamiento propio de imágenes y confirmación final de sus condiciones de uso.
+Aún faltan preview y aprobación administrativa, reintentos por elemento, presupuesto y alertas de cuota, almacenamiento propio de imágenes y confirmación final de sus condiciones de uso. La cola, las acciones de revisión y la auditoría acordadas se especifican en [administración de Playable](administracion.md).
 
 ## Prueba técnica antes de elegir proveedor
 

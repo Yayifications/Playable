@@ -178,6 +178,47 @@ func (client *Client) FetchCatalogPage(ctx context.Context, segment string, offs
 	return CatalogPage{Games: games, ResponseBytes: responseBytes}, nil
 }
 
+func (client *Client) FetchRecentReleasePage(ctx context.Context, since, until time.Time, offset, limit int) (CatalogPage, error) {
+	body, err := recentReleaseQuery(since, until, offset, limit)
+	if err != nil {
+		return CatalogPage{}, err
+	}
+	var games []Game
+	responseBytes, err := client.post(ctx, "/games", body, &games)
+	if err != nil {
+		return CatalogPage{}, err
+	}
+	return CatalogPage{Games: games, ResponseBytes: responseBytes}, nil
+}
+
+func recentReleaseQuery(since, until time.Time, offset, limit int) (string, error) {
+	if !since.Before(until) {
+		return "", fmt.Errorf("recent release start must be before end")
+	}
+	if offset < 0 {
+		return "", fmt.Errorf("offset must not be negative")
+	}
+	if limit < 1 || limit > 500 {
+		return "", fmt.Errorf("limit must be between 1 and 500")
+	}
+	filters := []string{
+		"game_type = (0,8,9,10,11)",
+		"version_parent = null",
+		"summary != null",
+		"cover != null",
+		fmt.Sprintf("first_release_date >= %d", since.UTC().Unix()),
+		fmt.Sprintf("first_release_date <= %d", until.UTC().Unix()),
+	}
+	body := "fields id,name,slug,summary,storyline,first_release_date,updated_at,checksum,url," +
+		"game_type.id,game_type.type,alternative_names.name,cover.image_id,cover.width,cover.height," +
+		"screenshots.image_id,screenshots.width,screenshots.height,platforms.id,platforms.name,platforms.abbreviation," +
+		"involved_companies.developer,involved_companies.publisher,involved_companies.company.id,involved_companies.company.name; " +
+		"where " + strings.Join(filters, " & ") + "; " +
+		"sort updated_at desc; " +
+		fmt.Sprintf("limit %d; offset %d;", limit, offset)
+	return body, nil
+}
+
 func catalogQuery(segment string, offset, limit int, now time.Time) (string, error) {
 	if offset < 0 {
 		return "", fmt.Errorf("offset must not be negative")

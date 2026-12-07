@@ -8,7 +8,7 @@ Este archivo registra el estado real de implementación. La visión del producto
 
 Playable tiene un catálogo local de 5,000 juegos reales importados desde IGDB, una página principal con autocomplete y cuatro tablas de actividad comunitaria, y una búsqueda avanzada que combina texto, fecha, plataforma, veredicto y tags incluidos o excluidos. La página de juego permite elegir **Playable** o **Unplayable**, conserva una única selección por identidad anónima, presenta el veredicto comunitario y genera tarjetas visuales para compartir.
 
-La participación pública ya no requiere cuentas ni headers de desarrollo. El API asigna una identidad anónima opaca mediante una cookie firmada al realizar la primera escritura. Los participantes pueden proponer mecánicas, opinar sobre propuestas y mecánicas confirmadas, volver a neutral y reportar propuestas problemáticas. La primera carga IGDB ya funciona como comando explícito; preview, aprobación administrativa y sincronización periódica continúan pendientes.
+La participación pública ya no requiere cuentas ni headers de desarrollo. El API asigna una identidad anónima opaca mediante una cookie firmada al realizar la primera escritura. Los participantes pueden proponer mecánicas, opinar sobre propuestas y mecánicas confirmadas, volver a neutral y reportar propuestas problemáticas. La carga IGDB inicial y el descubrimiento incremental diario ya funcionan; preview y aprobación administrativa continúan pendientes.
 
 ## Trabajo completado
 
@@ -17,6 +17,7 @@ La participación pública ya no requiere cuentas ni headers de desarrollo. El A
 - [x] Next.js, React y TypeScript para la web; Go y Gin para el API; PostgreSQL, pgx, sqlc y Goose para persistencia.
 - [x] Entorno local con Docker Compose y health checks en `http://localhost:8080/` y `/health`.
 - [x] Documentación equivalente en español e inglés para arquitectura, importación y escalamiento/cache.
+- [x] Alcance administrativo acordado y documentado en español e inglés: panel privado mínimo, cola de borradores, revisión, estado del worker, moderación, auditoría, seguridad y límites de privacidad. El panel todavía no está implementado.
 - [x] README con puesta en marcha local paso a paso y tres rutas explícitas para poblar PostgreSQL: seed mínimo, bootstrap real desde IGDB o importación de un artefacto JSON revisado.
 - [x] README público bilingüe con la presentación completa en inglés primero y español después.
 - [x] Repositorio Git local inicializado sobre `main`, con archivos locales, dependencias, builds, resultados de pruebas y transferencias de catálogo excluidos; credenciales reales verificadas fuera del índice.
@@ -41,6 +42,8 @@ La participación pública ya no requiere cuentas ni headers de desarrollo. El A
 - [x] Métricas persistidas por request de IGDB: bytes de respuesta, juegos recibidos, insertados, actualizados u omitidos y crecimiento observado de PostgreSQL.
 - [x] Carga local aprobada de 5,000 juegos reales, 10,710 nombres alternativos y 14,784 screenshots; incluye 1,522 juegos desde 2023, 2,425 anteriores a 2016 y 1,053 del periodo intermedio.
 - [x] Regla de bootstrap de producción mediante exportación revisada solo de metadata: nunca copiar la base de desarrollo completa ni reconstruir el catálogo en cada despliegue.
+- [x] Worker incremental diario para lanzamientos recientes de IGDB: ventana, límite y hora UTC configurables; ejecución idempotente por día, exclusión mutua, recuperación de trabajos abandonados y reintento horario después de errores.
+- [x] Los resultados nuevos del worker quedan como `draft`; los borradores existentes pueden refrescarse, pero los juegos publicados se omiten sin modificar metadata ni estado.
 - [x] Exportación/importación JSON reproducible de los 5,000 juegos publicados y su procedencia, con SHA-256 estable, validación estricta, `dry-run`, carga transaccional e idempotencia sin transportar participación pública.
 - [x] Búsqueda por nombre/alias con hasta 24 resultados, coincidencia parcial mediante `pg_trgm`, debounce y autocomplete.
 - [x] Búsqueda avanzada paginada por nombre, alias, descripción, desarrollador, publisher, rango de fecha, plataformas, veredicto y tags confirmados; permite exigir todos los tags seleccionados y excluir juegos que tengan cualquiera de los tags rechazados.
@@ -62,6 +65,9 @@ La participación pública ya no requiere cuentas ni headers de desarrollo. El A
 - [x] Headers de seguridad en web y API: CSP, protección contra iframes, `nosniff`, políticas de referrer y permisos, más HSTS fuera del desarrollo local.
 - [x] Timeouts HTTP de headers, lectura, escritura e inactividad, límite de headers y apagado ordenado del API.
 - [x] El API rechaza configuraciones no seguras fuera de desarrollo: el secreto de identidad debe tener al menos 32 caracteres y `WEB_ORIGIN` debe ser un origen HTTPS sin ruta, query, fragmento ni credenciales.
+- [x] Atribución opcional por país aproximado para recomendaciones y votos de tags: conserva solo el código de dos letras observado al cambiar realmente una selección, no guarda IP y deja como desconocidos los datos históricos o sin señal GeoIP válida.
+- [x] Propagación interna protegida entre Next.js y Go mediante HMAC con marca de tiempo de cinco minutos; un país ausente, vencido o manipulado se descarta sin impedir la participación.
+- [x] Historial geográfico de recomendaciones, propuestas y mecánicas confirmadas, incluidos cambios a neutral; repetir el mismo voto no crea un evento ni sobrescribe el país anterior.
 
 ### Consenso y moderación de mecánicas
 
@@ -99,7 +105,9 @@ La participación pública ya no requiere cuentas ni headers de desarrollo. El A
 - [x] Configuración de Docker Compose revalidada con `docker compose config --quiet` después del endurecimiento.
 - [x] Imágenes Docker de API y web reconstruidas correctamente con el endurecimiento; ambos contenedores ejecutan como usuario no privilegiado.
 - [x] Stack reconstruido verificado por HTTP: API y web respondieron `200`, un origen no autorizado recibió `403`, los headers de seguridad aparecieron en ambos servicios y Next.js no expuso `X-Powered-By`.
-- [x] Migraciones Goose aplicadas hasta la versión 9 en PostgreSQL local.
+- [x] Migración Goose 10 aplicada y worker verificado contra IGDB: revisó 25 candidatos de los últimos 30 días, insertó 24 borradores, omitió un duplicado, registró el trabajo y conservó los 5,000 juegos publicados.
+- [x] Servicio `catalog-sync-worker` activo mediante el perfil `catalog-sync`; detectó la ejecución ya completada del día y programó la siguiente para el 8 de diciembre de 2026 a las 04:00 UTC.
+- [x] Migraciones Goose aplicadas hasta la versión 11 en PostgreSQL local; la última se verificó además en una base temporal con ciclo completo `up`, `down`, `up`.
 - [x] Respuesta real del API verificada con cuatro mecánicas confirmadas y el voto personal neutral; el flujo E2E persistió un voto contrario en `game_tag_votes`.
 - [x] Flujo real por HTTP verificado: Next.js entrega la cookie, Go recupera la recomendación guardada y conserva el voto de la propuesta.
 - [x] Margen estricto verificado en PostgreSQL: con diferencia `5` la propuesta siguió pendiente; con `6` quedó aplicada y transfirió sus seis votos.
@@ -116,6 +124,8 @@ La participación pública ya no requiere cuentas ni headers de desarrollo. El A
 - [x] Transferencia de catálogo verificada de extremo a extremo: 5,000 juegos, 14,784 imágenes, 129 plataformas referenciadas, 19,175 relaciones, 10,710 aliases y 5,000 fuentes se exportaron, pasaron `dry-run`, se importaron en PostgreSQL vacío y produjeron nuevamente el mismo SHA-256 `cab375b7fb9d440e4fed9b9077875fbdae16fe42b45504a3cf5548eabb82016f`.
 - [x] Reimportación del mismo artefacto verificada sin duplicados; un conflicto deliberado fue rechazado sin sobrescribir el destino y todas las tablas de usuarios, identidades, recomendaciones, tags, propuestas, votos, reportes y auditoría de importación permanecieron vacías.
 - [x] Filtros de tags incluidos/excluidos y eventos de recomendación verificados dentro de una transacción revertida contra PostgreSQL real; repetir Playable no creó otro evento y cambiar a Unplayable sí lo creó.
+- [x] Atribución por país verificada en PostgreSQL real dentro de una transacción revertida para recomendaciones, votos de propuestas y mecánicas confirmadas: conservó el país original ante repeticiones y registró el nuevo país al cambiar o volver a neutral.
+- [x] Firma geográfica válida, firma alterada y expiración verificadas con pruebas unitarias; `go test ./...`, ESLint, 5 archivos/11 pruebas Vitest y builds Docker de API/web aprobados con la migración 11.
 - [x] Endpoints reales de filtros, dashboard y búsqueda combinada respondieron 200 sobre el catálogo de 5,000 juegos; `/` y `/search` respondieron 200 después del build y despliegue local.
 
 ## Trabajo pendiente prioritario
@@ -127,22 +137,24 @@ La participación pública ya no requiere cuentas ni headers de desarrollo. El A
 - [ ] Añadir CDN, WAF, mitigación DDoS, métricas y alertas antes de abrir el sitio públicamente.
 - [ ] Integrar un desafío anti-bot selectivo con validación en servidor solo cuando existan señales sospechosas.
 - [ ] Retirar en una migración posterior la tabla y columnas heredadas de `users`; ya no intervienen en la participación pública, pero se conservaron temporalmente para migrar datos de desarrollo sin pérdida.
+- [ ] Configurar `EDGE_COUNTRY_HEADER` según el proveedor de despliegue y garantizar en el edge que el header se sobrescriba o elimine, sin permitir acceso público directo al API.
+- [ ] Backburner deliberado: no implementar ni exponer consultas, endpoints, filtros o reportes geográficos hasta contar con datos suficientes y tomar una nueva decisión explícita sobre los umbrales mínimos de privacidad y calidad. El alcance futuro contempla Top 10 por país, consenso de tags y exclusión de países.
 
 ### Mecánicas y moderación
 
 - [ ] Añadir un proceso periódico para garantizar la caducidad a los 14 días aunque un juego no reciba visitas ni nuevas propuestas.
-- [ ] Crear una cola o vista administrativa para revisar propuestas ocultas y restaurarlas, rechazarlas o bloquear el término.
-- [ ] Convertir la lista inicial de términos bloqueados en una política moderable y auditable.
 - [ ] Añadir una prueba de concurrencia real con varias conexiones votando la misma propuesta.
 - [ ] Añadir paginación cuando la cantidad de propuestas pendientes pueda crecer.
 
 ### Catálogo e importación administrativa
 
 - [x] Variables `IGDB_CLIENT_ID` e `IGDB_CLIENT_SECRET` preparadas para el API en `.env.example` y Docker Compose, con configuración segura documentada en el README.
-- [ ] Diseñar autorización separada para administradores.
-- [ ] Implementar creación manual, preview, deduplicación y aprobación del catálogo.
+- [ ] Elegir e implementar autenticación administrativa separada, con MFA, sesiones revocables y autorización en cada endpoint.
+- [ ] Implementar las tres pantallas iniciales acordadas: borradores pendientes, revisión de juego y estado de importaciones/worker.
+- [ ] Implementar creación manual, preview, corrección, deduplicación, rechazo y aprobación transaccional del catálogo con auditoría.
+- [ ] Implementar la cola administrativa de propuestas ocultas, restauración/rechazo y política auditable de términos bloqueados.
 - [x] Implementar el intercambio server-to-server de credenciales IGDB por un token OAuth, su reutilización y renovación automática.
-- [ ] Añadir sincronización periódica incremental con reintentos por elemento y presupuesto de cuota; el bootstrap por objetivo ya no repite la carga completa.
+- [ ] Añadir reintentos por elemento, presupuesto de cuota y alertas para complementar el worker incremental diario.
 - [x] Crear una exportación/importación reproducible que transporte a producción únicamente tablas y relaciones de metadata del catálogo.
 - [ ] Confirmar por escrito atribución y derechos de rehosting de imágenes antes de copiar archivos a almacenamiento propio o lanzar públicamente.
 - [x] Mantener IGDB fuera del camino de lectura público y servir metadata desde PostgreSQL.
@@ -158,4 +170,4 @@ La participación pública ya no requiere cuentas ni headers de desarrollo. El A
 
 ## Siguiente paso recomendado
 
-Continuar el descubrimiento con juegos relacionados por tags confirmados y medir las consultas del buscador y los rankings con actividad real. Después, diseñar la autorización administrativa pendiente para habilitar preview, deduplicación y aprobación de importaciones futuras.
+Elegir el proveedor y mecanismo de autenticación administrativa. Después, implementar el primer vertical privado: proteger endpoints, listar los borradores creados por el worker y permitir revisar, corregir, rechazar o aprobar un juego con auditoría.
