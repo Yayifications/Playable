@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"net/url"
 	"os"
 	"strconv"
 )
@@ -40,6 +41,12 @@ func Load() (Config, error) {
 	if config.IdentitySecret == "" {
 		return Config{}, fmt.Errorf("ANONYMOUS_IDENTITY_SECRET is required")
 	}
+	if config.Environment != "development" && len(config.IdentitySecret) < 32 {
+		return Config{}, fmt.Errorf("ANONYMOUS_IDENTITY_SECRET must contain at least 32 characters outside development")
+	}
+	if err := validateWebOrigin(config.WebOrigin, config.Environment != "development"); err != nil {
+		return Config{}, err
+	}
 
 	var parseErr error
 	if config.TagApprovalThreshold, parseErr = int64Value("TAG_APPROVAL_THRESHOLD", 5); parseErr != nil {
@@ -56,6 +63,20 @@ func Load() (Config, error) {
 	}
 
 	return config, nil
+}
+
+func validateWebOrigin(value string, requireHTTPS bool) error {
+	parsed, err := url.Parse(value)
+	if err != nil || parsed.Host == "" || parsed.User != nil || parsed.Path != "" || parsed.RawQuery != "" || parsed.Fragment != "" {
+		return fmt.Errorf("WEB_ORIGIN must be an origin without a path, query, fragment, or credentials")
+	}
+	if parsed.Scheme != "http" && parsed.Scheme != "https" {
+		return fmt.Errorf("WEB_ORIGIN must use http or https")
+	}
+	if requireHTTPS && parsed.Scheme != "https" {
+		return fmt.Errorf("WEB_ORIGIN must use https outside development")
+	}
+	return nil
 }
 
 func intValue(key string, fallback int) (int, error) {

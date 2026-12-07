@@ -141,6 +141,8 @@ Automation protection will remain independent from the account model and combine
 - Event logging, metrics, and alerts for spikes and coordinated patterns.
 - Temporary restrictions or lower internal influence for new identities when manipulation is detected.
 
+The application layer now limits write request bodies to 64 KiB, applies read, write, and idle timeouts, restricts CORS to the configured web origin, and logs rejected origins and rate-limit events without including the identity or IP in the event. The web application and API send CSP, frame protection, `nosniff`, referrer, and permissions policies; production responses also send HSTS. Outside development, the API refuses to start when the identity secret is shorter than 32 characters or the web origin is not a pathless HTTPS origin. These controls do not replace concurrency limits, trusted proxy configuration, distributed rate limiting, a WAF, or DDoS mitigation that the deployment environment must provide or configure.
+
 None of these signals can prove that an interaction belongs to one unique person. The goal is to raise the cost of abuse without harming the one-click flow.
 
 Implementation will follow the [OWASP bot management and anti-automation guidance](https://cheatsheetseries.owasp.org/cheatsheets/Bot_Management_and_Anti-Automation_Cheat_Sheet.html), the [OWASP denial-of-service guidance](https://cheatsheetseries.owasp.org/cheatsheets/Denial_of_Service_Cheat_Sheet.html), and [Cloudflare Turnstile token-validation guidance](https://developers.cloudflare.com/turnstile/turnstile-analytics/challenge-outcomes/).

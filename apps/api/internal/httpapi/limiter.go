@@ -49,6 +49,7 @@ func rateLimit(limiter *fixedWindowLimiter, category string, limit int) gin.Hand
 		identityKey := category + ":identity:" + uuidText(identity)
 		ipKey := category + ":ip:" + ctx.ClientIP()
 		if !limiter.allow(identityKey, limit, now) || !limiter.allow(ipKey, limit, now) {
+			securityEvent("rate_limit_exceeded", "category", category)
 			ctx.Header("Retry-After", "60")
 			writeError(ctx, http.StatusTooManyRequests, "rate_limit_exceeded", "Too many actions. Try again in a minute.")
 			ctx.Abort()

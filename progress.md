@@ -2,7 +2,7 @@
 
 Este archivo registra el estado real de implementación. La visión del producto vive en `README.md`, y las decisiones técnicas duraderas en los documentos de arquitectura.
 
-Última actualización: 5 de diciembre de 2026.
+Última actualización: 7 de diciembre de 2026.
 
 ## Estado actual
 
@@ -57,6 +57,11 @@ La participación pública ya no requiere cuentas ni headers de desarrollo. El A
 - [x] Una recomendación por identidad y juego mediante restricción de PostgreSQL.
 - [x] Límites iniciales en memoria de 10 recomendaciones y 10 acciones de tags por minuto, tanto por identidad como por la IP observada por el API.
 - [x] Respuesta `429` con `Retry-After` al exceder el límite.
+- [x] Cuerpos de escritura limitados a 64 KiB, incluida la lectura por streaming, con respuesta JSON `413` documentada en OpenAPI.
+- [x] CORS restringido al origen web configurado; los orígenes distintos reciben `403` y los rechazos se registran sin guardar identidad ni IP en el evento.
+- [x] Headers de seguridad en web y API: CSP, protección contra iframes, `nosniff`, políticas de referrer y permisos, más HSTS fuera del desarrollo local.
+- [x] Timeouts HTTP de headers, lectura, escritura e inactividad, límite de headers y apagado ordenado del API.
+- [x] El API rechaza configuraciones no seguras fuera de desarrollo: el secreto de identidad debe tener al menos 32 caracteres y `WEB_ORIGIN` debe ser un origen HTTPS sin ruta, query, fragmento ni credenciales.
 
 ### Consenso y moderación de mecánicas
 
@@ -83,11 +88,17 @@ La participación pública ya no requiere cuentas ni headers de desarrollo. El A
 - [x] `go test ./apps/api/...`.
 - [x] Rutas de documentación verificadas con respuestas HTTP 200, tipos de contenido correctos y pruebas automatizadas.
 - [x] Prueba de firma válida y rechazo de cookies anónimas manipuladas o malformadas.
+- [x] Prueba HTTP de creación y renovación de la cookie: conserva la identidad y verifica `HttpOnly`, `Secure`, `SameSite=Lax`, `Max-Age`, ruta y expiración aproximada de un año.
+- [x] Pruebas HTTP de headers de seguridad, CORS permitido/rechazado y límite de cuerpo con longitud conocida o streaming.
+- [x] Pruebas de configuración para secreto corto, origen HTTP o con ruta en producción y compatibilidad con HTTP local en desarrollo.
 - [x] Vitest: 5 archivos y 11 pruebas aprobadas, incluido el visor dinámico de imágenes, la desaparición inmediata de una mecánica retirada y dashboards sin puntajes numéricos.
 - [x] Playwright con Brave: 7 flujos aprobados, incluidos autocomplete real, dashboard con cuatro rankings y veredicto mensual, buscador avanzado con URL reproducible, recomendación persistente, propuesta de mecánica, tarjeta compartible y galería móvil.
 - [x] ESLint aprobado.
 - [x] Build de producción de Next.js aprobado.
-- [x] Build de las imágenes Docker de API y web aprobado.
+- [x] `go vet ./...`, `govulncheck` y `npm audit --omit=dev` aprobados sin vulnerabilidades alcanzables; `quic-go` se actualizó de `0.59.0` a `0.59.1` para corregir `GO-2026-5676`.
+- [x] Configuración de Docker Compose revalidada con `docker compose config --quiet` después del endurecimiento.
+- [x] Imágenes Docker de API y web reconstruidas correctamente con el endurecimiento; ambos contenedores ejecutan como usuario no privilegiado.
+- [x] Stack reconstruido verificado por HTTP: API y web respondieron `200`, un origen no autorizado recibió `403`, los headers de seguridad aparecieron en ambos servicios y Next.js no expuso `X-Powered-By`.
 - [x] Migraciones Goose aplicadas hasta la versión 9 en PostgreSQL local.
 - [x] Respuesta real del API verificada con cuatro mecánicas confirmadas y el voto personal neutral; el flujo E2E persistió un voto contrario en `game_tag_votes`.
 - [x] Flujo real por HTTP verificado: Next.js entrega la cookie, Go recupera la recomendación guardada y conserva el voto de la propuesta.
@@ -111,7 +122,6 @@ La participación pública ya no requiere cuentas ni headers de desarrollo. El A
 
 ### Identidad y prevención de abuso
 
-- [ ] Añadir pruebas HTTP específicas para expiración y renovación de la cookie; firma, manipulación y formato ya tienen prueba unitaria.
 - [ ] Sustituir el limitador en memoria o coordinarlo cuando el API use varias instancias.
 - [ ] Definir proxies de confianza para conservar la IP real en producción sin aceptar headers falsificados.
 - [ ] Añadir CDN, WAF, mitigación DDoS, métricas y alertas antes de abrir el sitio públicamente.

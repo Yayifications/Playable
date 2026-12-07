@@ -48,7 +48,7 @@ func NewRouter(service *game.Service, config RouterConfig) *gin.Engine {
 
 	router := gin.New()
 	_ = router.SetTrustedProxies(nil)
-	router.Use(gin.Logger(), gin.Recovery(), cors(config.WebOrigin))
+	router.Use(gin.Logger(), gin.Recovery(), securityHeaders(config.Environment != "development"), cors(config.WebOrigin))
 	router.GET("/", health)
 	router.GET("/health", health)
 	router.GET("/openapi.yaml", openAPISpec)
@@ -57,7 +57,7 @@ func NewRouter(service *game.Service, config RouterConfig) *gin.Engine {
 	manager := identityManager{secret: []byte(config.IdentitySecret), secure: config.Environment != "development", store: config.IdentityStore}
 	limiter := newFixedWindowLimiter()
 	v1 := router.Group("/api/v1")
-	v1.Use(manager.optional())
+	v1.Use(limitRequestBody(), manager.optional())
 	v1.GET("/games", searchGames(service))
 	v1.GET("/games/:gameID", getGame(service))
 	v1.GET("/search-filters", getSearchFilters(service))
@@ -230,7 +230,13 @@ func putMechanicVote(service *game.Service) gin.HandlerFunc {
 			return
 		}
 		var request tagVoteRequest
-		if ctx.ShouldBindJSON(&request) != nil || (request.Vote != "support" && request.Vote != "oppose" && request.Vote != "neutral") {
+		if !bindJSON(ctx, &request) {
+			if !ctx.Writer.Written() {
+				writeError(ctx, http.StatusBadRequest, "invalid_vote", "Vote must be support, oppose, or neutral.")
+			}
+			return
+		}
+		if request.Vote != "support" && request.Vote != "oppose" && request.Vote != "neutral" {
 			writeError(ctx, http.StatusBadRequest, "invalid_vote", "Vote must be support, oppose, or neutral.")
 			return
 		}
@@ -311,8 +317,10 @@ func putRecommendation(service *game.Service) gin.HandlerFunc {
 			return
 		}
 		var request recommendationRequest
-		if ctx.ShouldBindJSON(&request) != nil {
-			writeError(ctx, http.StatusBadRequest, "invalid_request", "A recommendation is required.")
+		if !bindJSON(ctx, &request) {
+			if !ctx.Writer.Written() {
+				writeError(ctx, http.StatusBadRequest, "invalid_request", "A recommendation is required.")
+			}
 			return
 		}
 		if request.Recommendation != "playable" && request.Recommendation != "unplayable" {
@@ -339,8 +347,10 @@ func postTagProposal(service *game.Service) gin.HandlerFunc {
 			return
 		}
 		var request tagProposalRequest
-		if ctx.ShouldBindJSON(&request) != nil {
-			writeError(ctx, http.StatusBadRequest, "invalid_request", "A tag name is required.")
+		if !bindJSON(ctx, &request) {
+			if !ctx.Writer.Written() {
+				writeError(ctx, http.StatusBadRequest, "invalid_request", "A tag name is required.")
+			}
 			return
 		}
 		proposal, err := service.ProposeTag(ctx.Request.Context(), gameID, identity, request.Name)
@@ -376,7 +386,13 @@ func putTagProposalVote(service *game.Service) gin.HandlerFunc {
 			return
 		}
 		var request tagVoteRequest
-		if ctx.ShouldBindJSON(&request) != nil || (request.Vote != "support" && request.Vote != "oppose" && request.Vote != "neutral") {
+		if !bindJSON(ctx, &request) {
+			if !ctx.Writer.Written() {
+				writeError(ctx, http.StatusBadRequest, "invalid_vote", "Vote must be support, oppose, or neutral.")
+			}
+			return
+		}
+		if request.Vote != "support" && request.Vote != "oppose" && request.Vote != "neutral" {
 			writeError(ctx, http.StatusBadRequest, "invalid_vote", "Vote must be support, oppose, or neutral.")
 			return
 		}
@@ -408,7 +424,13 @@ func postTagProposalReport(service *game.Service) gin.HandlerFunc {
 			return
 		}
 		var request tagReportRequest
-		if ctx.ShouldBindJSON(&request) != nil || (request.Reason != "spoiler" && request.Reason != "inappropriate") {
+		if !bindJSON(ctx, &request) {
+			if !ctx.Writer.Written() {
+				writeError(ctx, http.StatusBadRequest, "invalid_report_reason", "Reason must be spoiler or inappropriate.")
+			}
+			return
+		}
+		if request.Reason != "spoiler" && request.Reason != "inappropriate" {
 			writeError(ctx, http.StatusBadRequest, "invalid_report_reason", "Reason must be spoiler or inappropriate.")
 			return
 		}
@@ -457,11 +479,20 @@ func writeError(ctx *gin.Context, status int, code, message string) {
 
 func cors(origin string) gin.HandlerFunc {
 	return func(ctx *gin.Context) {
-		ctx.Header("Access-Control-Allow-Origin", origin)
-		ctx.Header("Access-Control-Allow-Credentials", "true")
-		ctx.Header("Access-Control-Allow-Headers", "Content-Type")
-		ctx.Header("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS")
 		ctx.Header("Vary", "Origin")
+		requestOrigin := ctx.GetHeader("Origin")
+		if requestOrigin != "" && requestOrigin != origin {
+			securityEvent("cross_origin_request_rejected", "method", ctx.Request.Method)
+			writeError(ctx, http.StatusForbidden, "origin_not_allowed", "The request origin is not allowed.")
+			ctx.Abort()
+			return
+		}
+		if requestOrigin == origin {
+			ctx.Header("Access-Control-Allow-Origin", origin)
+			ctx.Header("Access-Control-Allow-Credentials", "true")
+			ctx.Header("Access-Control-Allow-Headers", "Content-Type")
+			ctx.Header("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS")
+		}
 		if ctx.Request.Method == http.MethodOptions {
 			ctx.AbortWithStatus(http.StatusNoContent)
 			return

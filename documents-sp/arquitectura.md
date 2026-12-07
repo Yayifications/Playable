@@ -141,6 +141,8 @@ La protección contra automatización será independiente del modelo de cuenta y
 - Registro de eventos, métricas y alertas para detectar picos y patrones coordinados.
 - Restricciones temporales o menor influencia interna para identidades nuevas cuando exista evidencia de manipulación.
 
+La capa de aplicación ya limita a 64 KiB el cuerpo de las escrituras, aplica timeouts de lectura, escritura e inactividad, restringe CORS al origen web configurado y registra rechazos de origen y excesos de frecuencia sin incluir la identidad ni la IP en el evento. La web y el API envían CSP, protección contra iframes, `nosniff`, políticas de referrer y permisos; en producción también envían HSTS. El API rechaza el arranque fuera de desarrollo si el secreto de identidad tiene menos de 32 caracteres o si el origen web no es un origen HTTPS sin ruta. Estos controles no sustituyen los límites de concurrencia, proxies de confianza, rate limiting distribuido, WAF ni mitigación DDoS que deberá proporcionar o configurar el entorno de despliegue.
+
 Ninguna de estas señales demostrará por sí sola que una interacción corresponde a una persona única. La meta es aumentar el costo del abuso sin perjudicar el flujo de un clic.
 
 La implementación se guiará por la documentación de [gestión de bots y automatización de OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Bot_Management_and_Anti-Automation_Cheat_Sheet.html), la [guía de denegación de servicio de OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Denial_of_Service_Cheat_Sheet.html) y la [validación de tokens de Cloudflare Turnstile](https://developers.cloudflare.com/turnstile/turnstile-analytics/challenge-outcomes/).
